@@ -78,6 +78,42 @@ helpers.describe("context_parser", function()
 		helpers.eq(false, context_parser.is_known_model("Ghost"))
 	end)
 
+	helpers.it("resolves Meta option and field contexts", function()
+		skip_without_parser()
+		local lines = {
+			"class Post(models.Model):",
+			"    class Meta:",
+			"        ord",
+			'        ordering = ["tit',
+		}
+		local bufnr = buffer(lines)
+		local opt_ctx = context_parser.parse(bufnr, 2, #lines[3])
+		helpers.ok(opt_ctx ~= nil)
+		helpers.eq("meta_option", opt_ctx.kind)
+		helpers.eq("Post", opt_ctx.model_name)
+		helpers.eq("ord", opt_ctx.prefix)
+
+		local field_ctx = context_parser.parse(bufnr, 3, #lines[4])
+		helpers.ok(field_ctx ~= nil)
+		helpers.eq("meta_field", field_ctx.kind)
+		helpers.eq("Post", field_ctx.model_name)
+		helpers.eq("ordering", field_ctx.option)
+		helpers.eq("tit", field_ctx.prefix)
+		vim.api.nvim_buf_delete(bufnr, { force = true })
+	end)
+
+	helpers.it("ignores Meta contexts for unknown models", function()
+		skip_without_parser()
+		local lines = {
+			"class UnknownModel(models.Model):",
+			"    class Meta:",
+			"        ord",
+		}
+		local bufnr = buffer(lines)
+		helpers.eq(nil, context_parser.parse(bufnr, 2, #lines[3]))
+		vim.api.nvim_buf_delete(bufnr, { force = true })
+	end)
+
 	helpers.it("asks for hover only on queryset receivers", function()
 		skip_without_parser()
 

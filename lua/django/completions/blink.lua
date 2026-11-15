@@ -43,10 +43,10 @@ function Source:enabled()
 	return true
 end
 
---- Trigger the source when a dot is typed so manager and queryset attributes
---- are offered without a manual request
+--- Trigger the source when a dot or quote is typed so manager, queryset
+--- attributes and Meta options/fields are offered without a manual request
 function Source.get_trigger_characters()
-	return { "." }
+	return { ".", '"', "'" }
 end
 
 function Source:get_completions(ctx, resolve)
@@ -61,6 +61,8 @@ function Source:get_completions(ctx, resolve)
 		local items
 		if parsed.kind == "attribute" then
 			items = completion_builder.build_attribute(parsed.model_name, parsed.chain)
+		elseif parsed.kind == "meta_option" or parsed.kind == "meta_field" then
+			items = completion_builder.build_meta(parsed)
 		else
 			items = completion_builder.build(parsed.model_name, parsed.method, parsed.prefix, parsed.arg_kind)
 		end

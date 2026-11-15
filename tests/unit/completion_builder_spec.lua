@@ -266,5 +266,56 @@ helpers.describe("completion_builder", function()
 		helpers.ok(set["published"], "expected the queryset methods after a call")
 	end)
 
+	helpers.it("completes top level Meta options", function()
+		local items = builder.build_meta_options("Post", "ord")
+		local set = labels(items)
+
+		helpers.ok(set["ordering"], "expected ordering")
+		helpers.ok(set["indexes"], "expected indexes")
+		helpers.ok(set["constraints"], "expected constraints")
+		helpers.ok(set["unique_together"], "expected unique_together")
+		helpers.ok(set["get_latest_by"], "expected get_latest_by")
+
+		local ordering = find(items, "ordering")
+		helpers.contains(ordering.detail, "list[str]")
+		helpers.contains(ordering.documentation.value, "class Post:")
+		helpers.contains(ordering.documentation.value, "class Meta:")
+	end)
+
+	helpers.it("completes Meta fields for ordering including descending", function()
+		local items = builder.build_meta_fields("Post", "ordering", "", false)
+		local set = labels(items)
+
+		helpers.ok(set["title"], "expected title")
+		helpers.ok(set["-title"], "expected -title descending")
+		helpers.ok(set["status"], "expected status")
+		helpers.ok(set["id"], "expected id")
+		helpers.ok(not set["title__icontains"], "no lookups in Meta")
+	end)
+
+	helpers.it("completes Meta fields with active descending prefix", function()
+		local items = builder.build_meta_fields("Post", "ordering", "tit", true)
+		local set = labels(items)
+
+		helpers.ok(set["-title"], "expected -title")
+		helpers.ok(not set["title"], "must only offer descending variant when descending prefix is active")
+	end)
+
+	helpers.it("completes Meta fields for unique_together and constraints without descending", function()
+		local items = builder.build_meta_fields("Post", "unique_together", "", false)
+		local set = labels(items)
+
+		helpers.ok(set["title"], "expected title")
+		helpers.ok(not set["-title"], "unique_together does not accept descending prefix")
+	end)
+
+	helpers.it("delegates through build_meta", function()
+		local opt_items = builder.build_meta({ kind = "meta_option", model_name = "Post", prefix = "" })
+		helpers.ok(labels(opt_items)["ordering"])
+
+		local field_items = builder.build_meta({ kind = "meta_field", model_name = "Post", option = "ordering", prefix = "" })
+		helpers.ok(labels(field_items)["title"])
+	end)
+
 	ModelData.clear()
 end)

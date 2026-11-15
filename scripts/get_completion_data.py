@@ -314,6 +314,54 @@ def _get_model_managers(model):
     return managers
 
 
+def _get_model_meta(model):
+    """Extract Meta attributes for a model."""
+    meta = model._meta
+
+    ordering = list(meta.ordering) if meta.ordering else []
+
+    unique_together = []
+    if meta.unique_together:
+        for ut in meta.unique_together:
+            if isinstance(ut, (list, tuple)):
+                unique_together.append(list(ut))
+            else:
+                unique_together.append([str(ut)])
+
+    get_latest_by = meta.get_latest_by
+    if isinstance(get_latest_by, (list, tuple)):
+        get_latest_by = list(get_latest_by)
+
+    indexes = []
+    for idx in getattr(meta, "indexes", []):
+        fields = list(getattr(idx, "fields", []))
+        expressions = [str(expr) for expr in getattr(idx, "expressions", [])]
+        indexes.append({
+            "name": getattr(idx, "name", "") or "",
+            "fields": fields,
+            "expressions": expressions,
+        })
+
+    constraints = []
+    for c in getattr(meta, "constraints", []):
+        fields = list(getattr(c, "fields", []))
+        expressions = [str(expr) for expr in getattr(c, "expressions", [])]
+        constraints.append({
+            "name": getattr(c, "name", "") or "",
+            "type": c.__class__.__name__,
+            "fields": fields,
+            "expressions": expressions,
+        })
+
+    return {
+        "ordering": ordering,
+        "unique_together": unique_together,
+        "get_latest_by": get_latest_by,
+        "indexes": indexes,
+        "constraints": constraints,
+    }
+
+
 # =============================================================================
 # Model metadata extraction
 # =============================================================================
@@ -591,6 +639,7 @@ def get_completion_data():
             "pk": model._meta.pk.name if model._meta.pk else None,
             "fields": fields,
             "managers": _get_model_managers(model),
+            "meta": _get_model_meta(model),
         }
 
     return {

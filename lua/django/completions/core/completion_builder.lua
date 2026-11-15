@@ -566,4 +566,243 @@ function M.build_attribute(model_name, chain)
 	return items
 end
 
+-- =============================================================================
+-- Model.Meta options and field completions
+-- =============================================================================
+
+local META_OPTIONS = {
+	{
+		name = "abstract",
+		detail = "bool",
+		doc = "Whether this model is an abstract base class.",
+	},
+	{
+		name = "app_label",
+		detail = "str",
+		doc = "The name of the application this model belongs to.",
+	},
+	{
+		name = "auto_created",
+		detail = "bool",
+		doc = "Whether this model was automatically created.",
+	},
+	{
+		name = "base_manager_name",
+		detail = "str",
+		doc = "The name of the manager to use for the model's base manager.",
+	},
+	{
+		name = "constraints",
+		detail = "list[Constraint]",
+		doc = "A list of constraints to define on the model (e.g. UniqueConstraint, CheckConstraint).",
+	},
+	{
+		name = "db_table",
+		detail = "str",
+		doc = "The name of the database table to use for the model.",
+	},
+	{
+		name = "db_table_comment",
+		detail = "str",
+		doc = "Comment on the database table.",
+	},
+	{
+		name = "db_tablespace",
+		detail = "str",
+		doc = "The name of the database tablespace to use for this model.",
+	},
+	{
+		name = "default_manager_name",
+		detail = "str",
+		doc = "The name of the manager to use for the model's default manager.",
+	},
+	{
+		name = "default_permissions",
+		detail = "tuple[str, ...]",
+		doc = "The default permissions for the model (defaults to ('add', 'change', 'delete', 'view')).",
+	},
+	{
+		name = "default_related_name",
+		detail = "str",
+		doc = "The default name to use for reverse relations from related models.",
+	},
+	{
+		name = "get_latest_by",
+		detail = "str | list[str]",
+		doc = "Field name or list of field names for the latest() and earliest() methods.",
+	},
+	{
+		name = "indexes",
+		detail = "list[Index]",
+		doc = "A list of indexes to define on the model (e.g. models.Index(fields=[...])).",
+	},
+	{
+		name = "managed",
+		detail = "bool",
+		doc = "Whether Django will manage the database table lifecycle for this model.",
+	},
+	{
+		name = "order_with_respect_to",
+		detail = "str",
+		doc = "Makes this object orderable with respect to the given foreign key field.",
+	},
+	{
+		name = "ordering",
+		detail = "list[str]",
+		doc = "The default ordering for the model when obtaining lists of objects.",
+	},
+	{
+		name = "permissions",
+		detail = "list[tuple[str, str]]",
+		doc = "Extra permissions to enter into the permissions table when creating this object.",
+	},
+	{
+		name = "proxy",
+		detail = "bool",
+		doc = "Whether this model is a proxy model for another model.",
+	},
+	{
+		name = "required_db_features",
+		detail = "list[str]",
+		doc = "List of database features the current database backend must have to support this model.",
+	},
+	{
+		name = "required_db_vendor",
+		detail = "str",
+		doc = "Name of a database backend vendor to which this model is specific.",
+	},
+	{
+		name = "select_on_save",
+		detail = "bool",
+		doc = "Determines if Django will use the pre-1.6 save algorithm.",
+	},
+	{
+		name = "unique_together",
+		detail = "list[tuple[str, ...]]",
+		doc = "Sets of field names that, taken together, must be unique.",
+	},
+	{
+		name = "verbose_name",
+		detail = "str",
+		doc = "A human-readable name for the object, singular.",
+	},
+	{
+		name = "verbose_name_plural",
+		detail = "str",
+		doc = "The plural name for the object.",
+	},
+}
+
+--- Build completion items for top-level Meta options
+--- @param model_name string
+--- @param prefix? string
+--- @return table[]
+function M.build_meta_options(model_name, prefix)
+	local items = {}
+
+	for _, opt in ipairs(META_OPTIONS) do
+		table.insert(items, {
+			label = opt.name,
+			kind_name = M.KIND_NAME,
+			kind_icon = M.KIND_ICON,
+			kind_hl = M.KIND_HL,
+			detail = "Meta option (" .. opt.detail .. ")",
+			documentation = {
+				kind = "markdown",
+				value = string.format("```python\nclass %s:\n    class Meta:\n        %s: %s\n```\n\n%s", model_name, opt.name, opt.detail, opt.doc),
+			},
+		})
+	end
+
+	return items
+end
+
+--- Build completion items for field-list contexts in Meta (ordering, get_latest_by, unique_together, Index, UniqueConstraint)
+--- @param model_name string
+--- @param option string|nil Option name ("ordering", "get_latest_by", "unique_together", "indexes", "constraints")
+--- @param prefix? string Field prefix typed so far
+--- @param has_descending? boolean Whether the field prefix begins with "-"
+--- @return table[]
+function M.build_meta_fields(model_name, option, prefix, has_descending)
+	local model_data = ModelData.get_instance()
+	if not model_data then
+		return {}
+	end
+
+	local model = model_data:get_model(model_name)
+	if not model or not model.fields then
+		return {}
+	end
+
+	local items = {}
+	local can_descend = option == "ordering" or option == "get_latest_by" or option == "indexes"
+
+	-- Include pk if model has primary key
+	if model.pk then
+		local pk_label = has_descending and ("-" .. model.pk) or model.pk
+		table.insert(items, {
+			label = pk_label,
+			kind_name = M.KIND_NAME,
+			kind_icon = M.KIND_ICON,
+			kind_hl = M.KIND_HL,
+			detail = "AutoField (pk)",
+			documentation = {
+				kind = "markdown",
+				value = string.format("```python\nclass %s:\n    %s: primary key\n```", model_name, model.pk),
+			},
+		})
+	end
+
+	for _, name in ipairs(vim.fn.sort(vim.tbl_keys(model.fields))) do
+		local field = model.fields[name]
+
+		-- Skip reverse relations (Meta field lists only accept concrete model fields)
+		if field.type:match("Rel$") then
+			goto continue
+		end
+
+		local label = has_descending and ("-" .. name) or name
+		local detail = field.type
+		if has_descending then
+			detail = detail .. " (descending)"
+		end
+
+		table.insert(items, {
+			label = label,
+			kind_name = M.KIND_NAME,
+			kind_icon = M.KIND_ICON,
+			kind_hl = M.KIND_HL,
+			detail = detail,
+			documentation = build_documentation(field, model_name, model_data),
+		})
+
+		if can_descend and not has_descending and (prefix == nil or prefix == "" or prefix:sub(1, 1) == "-") then
+			table.insert(items, {
+				label = "-" .. name,
+				kind_name = M.KIND_NAME,
+				kind_icon = M.KIND_ICON,
+				kind_hl = M.KIND_HL,
+				detail = field.type .. " (descending)",
+				documentation = build_documentation(field, model_name, model_data),
+			})
+		end
+
+		::continue::
+	end
+
+	return items
+end
+
+--- Build completion items for Meta context
+--- @param context table Context from context_parser or ts_context.meta
+--- @return table[]
+function M.build_meta(context)
+	if context.kind == "meta_option" then
+		return M.build_meta_options(context.model_name, context.prefix)
+	elseif context.kind == "meta_field" then
+		return M.build_meta_fields(context.model_name, context.option, context.prefix, context.has_descending)
+	end
+	return {}
+end
+
 return M

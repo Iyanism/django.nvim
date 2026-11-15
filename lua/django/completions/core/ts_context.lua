@@ -787,4 +787,166 @@ function M.resolve(bufnr, row, col, model_data)
 	return context
 end
 
+--- Find the Meta context at the cursor position
+--- Distinguishes top-level options from field-list contexts.
+--- @param bufnr number
+--- @param row number 0-indexed row
+--- @param col number 0-indexed column
+--- @return { kind: "meta_option"|"meta_field", model_name: string, option: string|nil, prefix: string, has_descending: boolean|nil, scope: TSNode|nil }|nil
+function M.meta(bufnr, row, col)
+	local anchor = M.__node_at(bufnr, row, col)
+
+	local meta_node = nil
+	local model_node = nil
+
+	local curr = anchor
+	while curr do
+		if curr:type() == "class_definition" then
+			local name_node = curr:field("name")[1]
+			local name = name_node and M.__text(name_node, bufnr) or ""
+			if name == "Meta" and not meta_node then
+				meta_node = curr
+			elseif meta_node and not model_node then
+				model_node = curr
+				break
+			end
+		end
+		curr = curr:parent()
+	end
+
+	local model_name = nil
+	if meta_node and model_node then
+		local name_node = model_node:field("name")[1]
+		model_name = name_node and M.__text(name_node, bufnr) or nil
+	end
+
+	local line_count = vim.api.nvim_buf_line_count(bufnr)
+	if row >= line_count then
+		return nil
+	end
+
+	local current_line = M.__line(bufnr, row)
+
+	if not model_name then
+		local meta_line_idx = nil
+		local meta_indent = nil
+
+		for r = row, 0, -1 do
+			local line = M.__line(bufnr, r)
+			local indent = line:match("^(%s*)class%s+Meta%s*:")
+			if indent then
+				meta_line_idx = r
+				meta_indent = #indent
+				break
+			end
+		end
+
+		if not meta_line_idx or row < meta_line_idx then
+			return nil
+		end
+
+		if row > meta_line_idx then
+			local curr_indent = #(current_line:match("^(%s*)") or "")
+			if #current_line:gsub("%s+", "") > 0 and curr_indent <= meta_indent then
+				return nil
+			end
+		end
+
+		for r = meta_line_idx - 1, 0, -1 do
+			local line = M.__line(bufnr, r)
+			local m_indent, m_name = line:match("^(%s*)class%s+([%w_]+)%s*%(")
+			if not m_name then
+				m_indent, m_name = line:match("^(%s*)class%s+([%w_]+)%s*:")
+			end
+			if m_name and #m_indent < meta_indent then
+				model_name = m_name
+				break
+			end
+		end
+	end
+
+	if not model_name then
+		return nil
+	end
+
+	local meta_start_row = meta_node and select(1, meta_node:start()) or nil
+	if not meta_start_row then
+		for r = row, 0, -1 do
+			local line = M.__line(bufnr, r)
+			if line:match("^%s*class%s+Meta%s*:") then
+				meta_start_row = r
+				break
+			end
+		end
+	end
+
+	local text_parts = {}
+	if meta_start_row then
+		for r = meta_start_row + 1, row - 1 do
+			table.insert(text_parts, M.__line(bufnr, r))
+		end
+	end
+	table.insert(text_parts, current_line:sub(1, col))
+	local body_text = table.concat(text_parts, "\n")
+	local line_up_to_col = current_line:sub(1, col)
+
+	local in_fields_call = body_text:match("Index%s*%([^%)]*fields%s*=%s*%[[^%]]*$")
+		or body_text:match("UniqueConstraint%s*%([^%)]*fields%s*=%s*%[[^%]]*$")
+
+	local in_ordering = body_text:match("ordering%s*=%s*%[[^%]]*$")
+		or body_text:match("ordering%s*=%s*%([^%)]*$")
+		or body_text:match("ordering%s*=%s*[\"'][^\"']*$")
+
+	local in_unique_together = body_text:match("unique_together%s*=%s*%[[^%]]*$")
+		or body_text:match("unique_together%s*=%s*%([^%)]*$")
+
+	local in_get_latest_by = body_text:match("get_latest_by%s*=%s*%[[^%]]*$")
+		or body_text:match("get_latest_by%s*=%s*[\"'][^\"']*$")
+
+	if in_fields_call or in_ordering or in_unique_together or in_get_latest_by then
+		local option
+		if in_fields_call then
+			option = body_text:match("UniqueConstraint") and "constraints" or "indexes"
+		elseif in_ordering then
+			option = "ordering"
+		elseif in_unique_together then
+			option = "unique_together"
+		else
+			option = "get_latest_by"
+		end
+
+		local prefix = line_up_to_col:match("[\"']([%w_%-]*)$")
+		if not prefix then
+			prefix = line_up_to_col:match("([%w_%-]+)$") or ""
+		end
+
+		local has_desc = false
+		if prefix:sub(1, 1) == "-" then
+			has_desc = true
+			prefix = prefix:sub(2)
+		end
+
+		return {
+			kind = "meta_field",
+			model_name = model_name,
+			option = option,
+			prefix = prefix,
+			has_descending = has_desc,
+			scope = M.__scope(anchor),
+		}
+	end
+
+	if line_up_to_col:find("=") then
+		return nil
+	end
+
+	local opt_prefix = line_up_to_col:match("([%w_]*)$") or ""
+	return {
+		kind = "meta_option",
+		model_name = model_name,
+		prefix = opt_prefix,
+		scope = M.__scope(anchor),
+	}
+end
+
 return M

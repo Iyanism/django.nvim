@@ -196,6 +196,36 @@ def test_get_completion_data_describes_managers() -> None:
         } <= manager.keys()
 
 
+def test_get_completion_data_extracts_meta() -> None:
+    data = decode_stdout(run_script("get_completion_data.py"))
+
+    models = data["models"]
+    assert "Post" in models
+    post_meta = models["Post"]["meta"]
+    assert post_meta["ordering"] == ["-published_at", "-created_at"]
+    assert isinstance(post_meta["indexes"], list)
+    assert len(post_meta["indexes"]) == 2
+    assert post_meta["indexes"][0]["fields"] == ["-published_at"]
+    assert post_meta["indexes"][1]["fields"] == ["slug"]
+
+    assert "PostView" in models
+    pv_meta = models["PostView"]["meta"]
+    assert pv_meta["ordering"] == ["-viewed_at"]
+    assert pv_meta["get_latest_by"] == "viewed_at"
+    assert pv_meta["unique_together"] == [["post", "ip_address"]]
+    assert len(pv_meta["constraints"]) == 1
+    assert pv_meta["constraints"][0]["name"] == "unique_post_user_view"
+    assert pv_meta["constraints"][0]["fields"] == ["post", "user"]
+
+    for model in models.values():
+        assert "meta" in model
+        meta = model["meta"]
+        assert isinstance(meta["ordering"], list)
+        assert isinstance(meta["unique_together"], list)
+        assert isinstance(meta["indexes"], list)
+        assert isinstance(meta["constraints"], list)
+
+
 
 def test_scripts_report_errors_on_stderr() -> None:
     proc = run_script("get_models.py", env={"DJANGO_SETTINGS_MODULE": "does_not_exist.settings"})

@@ -409,4 +409,120 @@ helpers.describe("ts_context", function()
 			"forward relations are not managers"
 		)
 	end)
+
+	helpers.it("detects top level Meta option context", function()
+		skip_without_parser()
+		local lines = {
+			"class Post(models.Model):",
+			"    class Meta:",
+			"        ord",
+		}
+		local bufnr = vim.api.nvim_create_buf(false, true)
+		vim.api.nvim_buf_set_lines(bufnr, 0, -1, false, lines)
+		local meta = ts_context.meta(bufnr, 2, #lines[3])
+
+		helpers.ok(meta ~= nil, "expected a meta context")
+		helpers.eq("meta_option", meta.kind)
+		helpers.eq("Post", meta.model_name)
+		helpers.eq("ord", meta.prefix)
+	end)
+
+	helpers.it("detects field context in ordering with descending prefix", function()
+		skip_without_parser()
+		local lines = {
+			"class Post(models.Model):",
+			"    class Meta:",
+			'        ordering = ["-pub',
+		}
+		local bufnr = vim.api.nvim_create_buf(false, true)
+		vim.api.nvim_buf_set_lines(bufnr, 0, -1, false, lines)
+		local meta = ts_context.meta(bufnr, 2, #lines[3])
+
+		helpers.ok(meta ~= nil, "expected a meta context")
+		helpers.eq("meta_field", meta.kind)
+		helpers.eq("Post", meta.model_name)
+		helpers.eq("ordering", meta.option)
+		helpers.eq("pub", meta.prefix)
+		helpers.eq(true, meta.has_descending)
+	end)
+
+	helpers.it("detects field context inside Index fields", function()
+		skip_without_parser()
+		local lines = {
+			"class Post(models.Model):",
+			"    class Meta:",
+			"        indexes = [",
+			'            models.Index(fields=["slug", "tit',
+		}
+		local bufnr = vim.api.nvim_create_buf(false, true)
+		vim.api.nvim_buf_set_lines(bufnr, 0, -1, false, lines)
+		local meta = ts_context.meta(bufnr, 3, #lines[4])
+
+		helpers.ok(meta ~= nil, "expected a meta context")
+		helpers.eq("meta_field", meta.kind)
+		helpers.eq("Post", meta.model_name)
+		helpers.eq("indexes", meta.option)
+		helpers.eq("tit", meta.prefix)
+		helpers.eq(false, meta.has_descending)
+	end)
+
+	helpers.it("detects field context inside UniqueConstraint fields", function()
+		skip_without_parser()
+		local lines = {
+			"class Post(models.Model):",
+			"    class Meta:",
+			"        constraints = [",
+			'            UniqueConstraint(fields=["tit',
+		}
+		local bufnr = vim.api.nvim_create_buf(false, true)
+		vim.api.nvim_buf_set_lines(bufnr, 0, -1, false, lines)
+		local meta = ts_context.meta(bufnr, 3, #lines[4])
+
+		helpers.ok(meta ~= nil, "expected a meta context")
+		helpers.eq("meta_field", meta.kind)
+		helpers.eq("Post", meta.model_name)
+		helpers.eq("constraints", meta.option)
+		helpers.eq("tit", meta.prefix)
+	end)
+
+	helpers.it("detects field context in unique_together and get_latest_by", function()
+		skip_without_parser()
+		local lines1 = {
+			"class Post(models.Model):",
+			"    class Meta:",
+			'        unique_together = [("tit',
+		}
+		local bufnr1 = vim.api.nvim_create_buf(false, true)
+		vim.api.nvim_buf_set_lines(bufnr1, 0, -1, false, lines1)
+		local meta1 = ts_context.meta(bufnr1, 2, #lines1[3])
+		helpers.ok(meta1 ~= nil)
+		helpers.eq("meta_field", meta1.kind)
+		helpers.eq("unique_together", meta1.option)
+		helpers.eq("tit", meta1.prefix)
+
+		local lines2 = {
+			"class Post(models.Model):",
+			"    class Meta:",
+			'        get_latest_by = "pub',
+		}
+		local bufnr2 = vim.api.nvim_create_buf(false, true)
+		vim.api.nvim_buf_set_lines(bufnr2, 0, -1, false, lines2)
+		local meta2 = ts_context.meta(bufnr2, 2, #lines2[3])
+		helpers.ok(meta2 ~= nil)
+		helpers.eq("meta_field", meta2.kind)
+		helpers.eq("get_latest_by", meta2.option)
+		helpers.eq("pub", meta2.prefix)
+	end)
+
+	helpers.it("ignores non-field options values in Meta", function()
+		skip_without_parser()
+		local lines = {
+			"class Post(models.Model):",
+			"    class Meta:",
+			'        verbose_name = "Post',
+		}
+		local bufnr = vim.api.nvim_create_buf(false, true)
+		vim.api.nvim_buf_set_lines(bufnr, 0, -1, false, lines)
+		helpers.eq(nil, ts_context.meta(bufnr, 2, #lines[3]))
+	end)
 end)

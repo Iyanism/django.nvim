@@ -141,3 +141,8 @@ class PostView(models.Model):
 
     class Meta:
         ordering = ["-viewed_at"]
+        get_latest_by = "viewed_at"
+        unique_together = [("post", "ip_address")]
+        constraints = [
+            models.UniqueConstraint(fields=["post", "user"], name="unique_post_user_view"),
+        ]

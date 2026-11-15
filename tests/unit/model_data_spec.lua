@@ -118,6 +118,20 @@ helpers.describe("model data", function()
 		helpers.eq("(*args, **kwargs)", data:get_queryset_methods().filter.signature)
 		helpers.eq({}, ModelData.new({ models = {} }):get_queryset_methods())
 	end)
+
+	helpers.it("exposes model meta options", function()
+		local schema = fixture()
+		schema.models.Post.meta = {
+			ordering = { "-published_at" },
+			indexes = { { name = "post_idx", fields = { "slug" }, expressions = {} } },
+		}
+		local data = ModelData.new(schema)
+
+		helpers.eq({ "-published_at" }, data:get_meta("Post").ordering)
+		helpers.eq("post_idx", data:get_meta("Post").indexes[1].name)
+		helpers.eq(nil, data:get_meta("Child"))
+		helpers.eq(nil, data:get_meta("Ghost"))
+	end)
 end)
 
 ModelData.clear()

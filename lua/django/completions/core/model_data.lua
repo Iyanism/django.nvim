@@ -33,6 +33,13 @@
 ---@field methods table<string, MethodInfo> Methods declared on the manager class
 ---@field queryset_methods table<string, MethodInfo> Methods declared on its queryset class
 
+---@class ModelMetaInfo
+---@field ordering? string[]
+---@field unique_together? string[][]
+---@field get_latest_by? string[]|string|nil
+---@field indexes? { name: string, fields: string[], expressions: string[] }[]
+---@field constraints? { name: string, type: string, fields: string[], expressions: string[] }[]
+
 ---@class ModelInfo
 ---@field app_label string
 ---@field module string
@@ -40,6 +47,7 @@
 ---@field fields table<string, FieldInfo>
 ---@field accessors? table<string, FieldInfo> Reverse relations by accessor name
 ---@field managers? table<string, ManagerInfo> Managers by attribute name
+---@field meta? ModelMetaInfo Meta options
 
 ---@class LookupMetadata
 ---@field description string
@@ -232,6 +240,18 @@ end
 ---@return table<string, MethodInfo>
 function ModelData:get_queryset_methods()
 	return self.queryset_methods or {}
+end
+
+--- Get Meta options for a model
+---@param model_name string
+---@return ModelMetaInfo|nil
+function ModelData:get_meta(model_name)
+	local model = self:get_model(model_name)
+	if not model then
+		return nil
+	end
+
+	return model.meta
 end
 
 --- Get lookups for field type

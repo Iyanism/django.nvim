@@ -11,12 +11,14 @@ local imports = require("django.completions.core.imports")
 local ModelData = require("django.completions.core.model_data")
 
 ---@class DjangoCompletionContext
----@field kind "argument"|"attribute"
+---@field kind "argument"|"attribute"|"meta_option"|"meta_field"
 ---@field model_name string Model the ORM path is rooted at
 ---@field method string|nil QuerySet method (argument completion only)
 ---@field prefix string Path typed so far
 ---@field arg_kind "keyword"|"positional"|"string"|"bare"|nil
 ---@field chain string[]|nil Receiver chain (attribute completion only)
+---@field option string|nil Meta option name ("ordering", "indexes", etc.)
+---@field has_descending boolean|nil Whether field prefix has "-"
 ---@field source "treesitter"|"hover"
 
 --- Resolve the completion context at a position
@@ -26,6 +28,22 @@ local ModelData = require("django.completions.core.model_data")
 --- @param col number 0-indexed column
 --- @return DjangoCompletionContext|nil
 function M.parse(bufnr, line, col)
+	-- Meta context: class Meta options or field lists
+	local meta = ts_context.meta(bufnr, line, col)
+	if meta then
+		if M.is_known_model(meta.model_name) then
+			return {
+				kind = meta.kind,
+				model_name = meta.model_name,
+				option = meta.option,
+				prefix = meta.prefix,
+				has_descending = meta.has_descending,
+				source = "treesitter",
+			}
+		end
+		return nil
+	end
+
 	local shape = ts_context.analyze(bufnr, line, col)
 	if shape then
 		local model_name = ts_context.receiver_model(bufnr, shape.chain, shape.scope, ModelData.get_instance())
