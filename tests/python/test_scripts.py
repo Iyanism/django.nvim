@@ -159,6 +159,43 @@ def test_get_completion_data_names_reverse_relations() -> None:
         assert field["related_model"]
 
 
+def test_get_completion_data_describes_managers() -> None:
+    data = decode_stdout(run_script("get_completion_data.py"))
+
+    methods = data["queryset_methods"]
+    assert "filter" in methods
+    assert "signature" in methods["filter"]
+    assert "doc" in methods["filter"]
+    assert not any(name.startswith("a") and name[1:] in methods for name in methods), "async duplicates"
+
+    managers = data["models"]["Post"]["managers"]
+    assert managers["objects"]["default"] is True
+    assert managers["objects"]["custom"] is True
+    assert managers["objects"]["class"].endswith("PostManager")
+    assert managers["objects"]["queryset_class"].endswith("PostQuerySet")
+    assert "drafts" in managers["objects"]["methods"]
+    assert "published" in managers["objects"]["queryset_methods"]
+
+    assert managers["published"]["default"] is False
+    assert "drafts" not in managers["published"]["methods"], "only queryset copies are shared"
+
+    # Django's own custom managers are described too, without async copies
+    user_methods = data["models"]["User"]["managers"]["objects"]["methods"]
+    assert "create_user" in user_methods
+    assert "acreate_user" not in user_methods
+
+    for manager in managers.values():
+        assert {
+            "name",
+            "class",
+            "queryset_class",
+            "default",
+            "custom",
+            "methods",
+            "queryset_methods",
+        } <= manager.keys()
+
+
 
 def test_scripts_report_errors_on_stderr() -> None:
     proc = run_script("get_models.py", env={"DJANGO_SETTINGS_MODULE": "does_not_exist.settings"})

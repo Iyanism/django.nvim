@@ -20,12 +20,26 @@
 ---@field query_name? string Reverse relation name used in ORM paths
 ---@field accessor_name? string Reverse relation name used on instances
 
+---@class MethodInfo
+---@field signature string
+---@field doc string
+
+---@class ManagerInfo
+---@field name string
+---@field class string
+---@field queryset_class string
+---@field default boolean
+---@field custom boolean
+---@field methods table<string, MethodInfo> Methods declared on the manager class
+---@field queryset_methods table<string, MethodInfo> Methods declared on its queryset class
+
 ---@class ModelInfo
 ---@field app_label string
 ---@field module string
 ---@field pk string|nil Primary key field name
 ---@field fields table<string, FieldInfo>
 ---@field accessors? table<string, FieldInfo> Reverse relations by accessor name
+---@field managers? table<string, ManagerInfo> Managers by attribute name
 
 ---@class LookupMetadata
 ---@field description string
@@ -39,6 +53,7 @@
 ---@class ModelData
 ---@field models table<string, ModelInfo>
 ---@field lookups LookupData
+---@field queryset_methods? table<string, MethodInfo> Built-in QuerySet methods
 
 local ModelData = {}
 ModelData.__index = ModelData
@@ -57,6 +72,7 @@ function ModelData.new(data)
 	local self = setmetatable({}, ModelData)
 	self.models = data.models or {}
 	self.lookups = data.lookups or {}
+	self.queryset_methods = data.queryset_methods or {}
 	self.schema_version = data.schema_version
 	ModelData.__index_accessors(self.models)
 	return self
@@ -178,6 +194,44 @@ end
 ---@return FieldInfo|nil
 function ModelData:get_instance_field(model_name, field_name)
 	return self:get_field(model_name, field_name) or self:get_accessor_field(model_name, field_name)
+end
+
+--- Get a manager of a model by attribute name
+---@param model_name string
+---@param manager_name string
+---@return ManagerInfo|nil
+function ModelData:get_manager(model_name, manager_name)
+	local model = self:get_model(model_name)
+	if not model or not model.managers then
+		return nil
+	end
+
+	return model.managers[manager_name]
+end
+
+--- Get the default manager of a model
+---@param model_name string
+---@return ManagerInfo|nil
+function ModelData:get_default_manager(model_name)
+	local model = self:get_model(model_name)
+	if not model or not model.managers then
+		return nil
+	end
+
+	for _, name in ipairs(vim.fn.sort(vim.tbl_keys(model.managers))) do
+		local manager = model.managers[name]
+		if manager.default then
+			return manager
+		end
+	end
+
+	return nil
+end
+
+--- Get the built-in QuerySet methods shared by every model
+---@return table<string, MethodInfo>
+function ModelData:get_queryset_methods()
+	return self.queryset_methods or {}
 end
 
 --- Get lookups for field type

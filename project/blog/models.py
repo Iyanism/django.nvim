@@ -29,6 +29,33 @@ class Tag(models.Model):
         return self.name
 
 
+class PostQuerySet(models.QuerySet):
+    """Queryset helpers shared by the Post managers."""
+
+    def published(self):
+        """Return the posts that are publicly visible."""
+        return self.filter(status=Post.Status.PUBLISHED, published_at__isnull=False)
+
+    def featured(self):
+        """Return the posts marked as featured."""
+        return self.filter(is_featured=True)
+
+
+class PostManager(models.Manager.from_queryset(PostQuerySet)):
+    """Default manager with a drafts shortcut."""
+
+    def drafts(self):
+        """Return the posts that are still drafts."""
+        return self.get_queryset().filter(status=Post.Status.DRAFT)
+
+
+class PublishedManager(models.Manager.from_queryset(PostQuerySet)):
+    """Manager that only exposes published posts."""
+
+    def get_queryset(self):
+        return super().get_queryset().filter(status=Post.Status.PUBLISHED)
+
+
 class Post(models.Model):
     class Status(models.TextChoices):
         DRAFT = "draft", "Draft"
@@ -40,6 +67,9 @@ class Post(models.Model):
         MEDIUM = 2, "Medium Priority"
         HIGH = 3, "High Priority"
         URGENT = 4, "Urgent"
+
+    objects = PostManager()
+    published = PublishedManager()
 
     title = models.CharField(max_length=200)
     slug = models.SlugField(max_length=200, unique=True)

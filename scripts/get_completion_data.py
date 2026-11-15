@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Extract Django model fields, relations, and lookup data for completions."""
 
+import inspect
 import json
 import os
 import sys
@@ -189,6 +190,129 @@ _LOOKUP_METADATA = {
         "sql": "WHERE {field} <@ '{json}'",
     },
 }
+
+# =============================================================================
+# Manager and QuerySet methods
+# =============================================================================
+
+
+def _describe_callable(func):
+    """Return the signature and the first docstring line of a callable."""
+    try:
+        signature = inspect.signature(func)
+        parameters = list(signature.parameters.values())
+        if parameters and parameters[0].name in ("self", "cls"):
+            signature = signature.replace(parameters=parameters[1:])
+        signature = str(signature)
+    except (TypeError, ValueError):
+        signature = "(...)"
+
+    doc = inspect.getdoc(func) or ""
+    lines = [line.strip() for line in doc.splitlines() if line.strip()]
+
+    return {"signature": signature, "doc": lines[0] if lines else ""}
+
+
+def _custom_methods(cls, base):
+    """Collect the public methods declared below a Django base class.
+
+    Walking the MRO keeps inherited helpers from other Django classes out of
+    the result, so only user (or third party) additions are reported.
+    """
+    methods = {}
+
+    for klass in cls.__mro__:
+        if klass is base:
+            break
+
+        for name, value in vars(klass).items():
+            if name.startswith("_") or name in methods:
+                continue
+
+            if isinstance(value, (staticmethod, classmethod)):
+                func = value.__func__
+            elif inspect.isfunction(value):
+                func = value
+            else:
+                continue
+
+            methods[name] = _describe_callable(func)
+
+    # Drop the async duplicates (`acreate_user` mirrors `create_user`)
+    for name in list(methods):
+        if name.startswith("a") and name[1:] in methods:
+            del methods[name]
+
+    return dict(sorted(methods.items()))
+
+
+def _get_queryset_methods():
+    """Public QuerySet methods available on every model.
+
+    Async variants (`acount`, `acreate`, ...) are omitted: they mirror a
+    synchronous method and would only duplicate completion items.
+    """
+    from django.db.models.query import QuerySet
+
+    methods = {}
+
+    for name in dir(QuerySet):
+        if name.startswith("_"):
+            continue
+
+        value = inspect.getattr_static(QuerySet, name)
+        if not callable(value):
+            continue
+
+        if (
+            name.startswith("a")
+            and hasattr(QuerySet, name[1:])
+            and callable(getattr(QuerySet, name[1:], None))
+        ):
+            continue
+
+        methods[name] = _describe_callable(getattr(QuerySet, name))
+
+    return dict(sorted(methods.items()))
+
+
+def _get_model_managers(model):
+    """Describe the managers of a model and their custom methods.
+
+    `methods` are declared on the manager class, `queryset_methods` on the
+    queryset class the manager uses.
+    """
+    from django.db.models.manager import Manager
+    from django.db.models.query import QuerySet
+
+    default_name = model._meta.default_manager.name if model._meta.default_manager else None
+    managers = {}
+
+    for manager in model._meta.managers:
+        manager_class = type(manager)
+        queryset_class = manager._queryset_class
+
+        methods = _custom_methods(manager_class, Manager)
+        queryset_methods = _custom_methods(queryset_class, QuerySet)
+
+        # Manager.from_queryset() copies the queryset methods onto the
+        # generated manager class; they are reported once, under the queryset.
+        for name in list(methods):
+            if name in queryset_methods:
+                del methods[name]
+
+        managers[manager.name] = {
+            "name": manager.name,
+            "class": f"{manager_class.__module__}.{manager_class.__qualname__}",
+            "queryset_class": f"{queryset_class.__module__}.{queryset_class.__qualname__}",
+            "default": manager.name == default_name,
+            "custom": manager_class.__module__ != "django.db.models.manager",
+            "methods": methods,
+            "queryset_methods": queryset_methods,
+        }
+
+    return managers
+
 
 # =============================================================================
 # Model metadata extraction
@@ -466,6 +590,7 @@ def get_completion_data():
             "module": model.__module__,
             "pk": model._meta.pk.name if model._meta.pk else None,
             "fields": fields,
+            "managers": _get_model_managers(model),
         }
 
     return {
@@ -476,6 +601,8 @@ def get_completion_data():
             "by_type": _get_lookup_map(),
             "metadata": _LOOKUP_METADATA,
         },
+        # Built-in QuerySet methods, shared by every manager
+        "queryset_methods": _get_queryset_methods(),
     }
 
 

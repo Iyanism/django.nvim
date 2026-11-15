@@ -40,6 +40,20 @@ local function fixture()
 						accessor_name = "child_set",
 					},
 				},
+				managers = {
+					objects = {
+						name = "objects",
+						default = true,
+						methods = { drafts = { signature = "()", doc = "" } },
+						queryset_methods = {},
+					},
+					published = {
+						name = "published",
+						default = false,
+						methods = {},
+						queryset_methods = {},
+					},
+				},
 			},
 			User = {
 				app_label = "auth",
