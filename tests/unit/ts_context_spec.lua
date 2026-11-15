@@ -23,6 +23,20 @@ local function fixture()
 						accessor_name = "child_set",
 					},
 				},
+				managers = {
+					objects = {
+						name = "objects",
+						default = true,
+						methods = { drafts = { signature = "()", doc = "Draft posts." } },
+						queryset_methods = { published = { signature = "()", doc = "Published posts." } },
+					},
+					published = {
+						name = "published",
+						default = false,
+						methods = {},
+						queryset_methods = { published = { signature = "()", doc = "Published posts." } },
+					},
+				},
 			},
 			User = {
 				app_label = "auth",
@@ -41,6 +55,7 @@ local function fixture()
 			},
 		},
 		lookups = { base = { "exact" }, by_type = {} },
+		queryset_methods = { filter = { signature = "(*args, **kwargs)", doc = "Filter." } },
 	})
 end
 
@@ -338,5 +353,60 @@ helpers.describe("ts_context", function()
 		if context then
 			helpers.eq("self", context.model_name)
 		end
+	end)
+
+	helpers.it("resolves a custom manager receiver", function()
+		skip_without_parser()
+		local context = resolve("Post.published.filter(tit", nil, fixture())
+		helpers.ok(context ~= nil, "expected a context")
+		helpers.eq("Post", context.model_name)
+		helpers.eq("filter", context.method)
+	end)
+
+	helpers.it("detects attribute access on a manager", function()
+		skip_without_parser()
+		local bufnr = vim.api.nvim_create_buf(false, true)
+		vim.api.nvim_buf_set_lines(bufnr, 0, -1, false, { "Post.objects." })
+
+		helpers.eq(nil, ts_context.analyze(bufnr, 0, #"Post.objects."))
+
+		local attribute = ts_context.attribute(bufnr, 0, #"Post.objects.")
+		helpers.ok(attribute ~= nil, "expected an attribute")
+		helpers.eq({ "Post", "objects" }, attribute.chain)
+		helpers.eq("", attribute.prefix)
+	end)
+
+	helpers.it("reads the attribute being typed", function()
+		skip_without_parser()
+		local bufnr = vim.api.nvim_create_buf(false, true)
+		vim.api.nvim_buf_set_lines(bufnr, 0, -1, false, { "Post.published.pub" })
+
+		local attribute = ts_context.attribute(bufnr, 0, #"Post.published.pub")
+		helpers.ok(attribute ~= nil, "expected an attribute")
+		helpers.eq({ "Post", "published" }, attribute.chain)
+		helpers.eq("pub", attribute.prefix)
+	end)
+
+	helpers.it("resolves attribute receivers", function()
+		skip_without_parser()
+		local function attribute_model(code, model_data)
+			local bufnr = vim.api.nvim_create_buf(false, true)
+			vim.api.nvim_buf_set_lines(bufnr, 0, -1, false, { code })
+			local attribute = ts_context.attribute(bufnr, 0, #code)
+			if not attribute then
+				return nil
+			end
+			return ts_context.attribute_model(bufnr, attribute.chain, attribute.scope, model_data)
+		end
+
+		helpers.eq("Post", attribute_model("Post.objects.", fixture()))
+		helpers.eq("Post", attribute_model("Post.published.", fixture()))
+		helpers.eq("Post", attribute_model("Post.objects.filter(pk=1).", fixture()))
+		helpers.eq("Comment", attribute_model("Post.objects.get(pk=1).comments.", fixture()))
+		helpers.eq(
+			nil,
+			attribute_model("Post.objects.get(pk=1).author.", fixture()),
+			"forward relations are not managers"
+		)
 	end)
 end)

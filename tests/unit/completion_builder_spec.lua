@@ -29,6 +29,32 @@ local function fixture()
 						related_model = "Tag",
 					},
 				},
+				managers = {
+					objects = {
+						name = "objects",
+						class = "blog.models.PostManager",
+						queryset_class = "blog.models.PostQuerySet",
+						default = true,
+						custom = true,
+						methods = {
+							drafts = { signature = "()", doc = "Return the drafts." },
+						},
+						queryset_methods = {
+							published = { signature = "()", doc = "Return the published posts." },
+						},
+					},
+					published = {
+						name = "published",
+						class = "blog.models.PublishedManager",
+						queryset_class = "blog.models.PostQuerySet",
+						default = false,
+						custom = true,
+						methods = {},
+						queryset_methods = {
+							published = { signature = "()", doc = "Return the published posts." },
+						},
+					},
+				},
 			},
 			User = {
 				app_label = "auth",
@@ -60,6 +86,11 @@ local function fixture()
 				exact = { description = "Exact match", sql = "WHERE column = %s" },
 				icontains = { description = "Case-insensitive containment", sql = "WHERE UPPER(column) LIKE UPPER('%s%')" },
 			},
+		},
+		queryset_methods = {
+			filter = { signature = "(*args, **kwargs)", doc = "Filter the queryset." },
+			all = { signature = "()", doc = "Return a copy of the queryset." },
+			values = { signature = "(*fields, **expressions)", doc = "Project columns." },
 		},
 	}
 end
@@ -191,6 +222,48 @@ helpers.describe("completion_builder", function()
 		local second = builder.build("Post", "values", "", "string")
 		helpers.eq(labels(first), labels(second))
 		helpers.eq(first[1].label, second[1].label)
+	end)
+
+	helpers.it("completes manager and queryset methods", function()
+		local set = labels(builder.build_attribute("Post", { "Post", "objects" }))
+		local items = builder.build_attribute("Post", { "Post", "objects" })
+
+		helpers.ok(set["drafts"], "expected the custom manager method")
+		helpers.ok(set["published"], "expected the custom queryset method")
+		helpers.ok(set["filter"], "expected the built-in queryset methods")
+		helpers.ok(not set["values__icontains"], "methods are not paths")
+
+		local drafts = find(items, "drafts")
+		helpers.eq("Manager method", drafts.detail)
+		helpers.contains(drafts.documentation.value, "Post.objects.drafts()")
+		helpers.contains(drafts.documentation.value, "Return the drafts.")
+
+		local filter = find(items, "filter")
+		helpers.eq("QuerySet method", filter.detail)
+		helpers.contains(filter.documentation.value, "Post.objects.filter(*args, **kwargs)")
+	end)
+
+	helpers.it("uses the manager the receiver goes through", function()
+		local items = builder.build_attribute("Post", { "Post", "published" })
+		local drafts = find(items, "drafts")
+		local published = find(items, "published")
+
+		helpers.eq(nil, drafts, "PublishedManager has no drafts method")
+		helpers.ok(published ~= nil, "expected the queryset method")
+		helpers.contains(published.documentation.value, "Post.published.published()")
+	end)
+
+	helpers.it("does not duplicate methods", function()
+		local names = {}
+		for _, item in ipairs(builder.build_attribute("Post", { "Post", "objects" })) do
+			helpers.ok(names[item.label] == nil, "duplicate item: " .. item.label)
+			names[item.label] = true
+		end
+	end)
+
+	helpers.it("falls back to the default manager", function()
+		local set = labels(builder.build_attribute("Post", { "Post", "objects", "filter", "()" }))
+		helpers.ok(set["published"], "expected the queryset methods after a call")
 	end)
 
 	ModelData.clear()

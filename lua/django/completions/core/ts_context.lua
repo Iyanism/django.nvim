@@ -515,8 +515,9 @@ end
 --- @param bufnr number
 --- @param chain string[]
 --- @param scope TSNode|nil
+--- @param model_data ModelData|nil Runtime schema, needed for custom managers
 --- @return string|nil
-function M.__receiver(bufnr, chain, scope)
+function M.__receiver(bufnr, chain, scope, model_data)
 	local receiver = chain[1]
 	if not receiver or receiver == "()" then
 		return nil
@@ -527,12 +528,35 @@ function M.__receiver(bufnr, chain, scope)
 		return model_name
 	end
 
-	-- A direct model reference: Post.objects.filter(...)
+	-- A direct model reference: Post.objects.filter(...) or Post.published...
 	if chain[2] == "objects" then
 		return receiver
 	end
 
+	if model_data and M.__is_manager(receiver, chain[2], model_data) then
+		return receiver
+	end
+
 	return nil
+end
+
+--- Whether a name is a manager of a model
+--- `objects` is accepted without schema data so fixtures and older caches
+--- keep working.
+--- @param model_name string
+--- @param name string|nil
+--- @param model_data ModelData|nil
+--- @return boolean
+function M.__is_manager(model_name, name, model_data)
+	if not name then
+		return false
+	end
+
+	if name == "objects" then
+		return true
+	end
+
+	return model_data ~= nil and model_data:get_manager(model_name, name) ~= nil
 end
 
 --- Walk the chain segments between the receiver and the current method
@@ -550,7 +574,7 @@ function M.__walk_chain(model_name, segments, model_data)
 	while index <= #segments do
 		local segment = segments[index]
 
-		if segment == "objects" or segment == "()" then
+		if segment == "()" or M.__is_manager(current, segment, model_data) then
 			index = index + 1
 		elseif segments[index + 1] == "()" then
 			-- A queryset or manager call keeps the model
@@ -581,12 +605,134 @@ end
 --- @param model_data ModelData|nil Runtime schema, needed to follow relations
 --- @return string|nil
 function M.receiver_model(bufnr, chain, scope, model_data)
-	local model_name = M.__receiver(bufnr, chain, scope)
+	local model_name = M.__receiver(bufnr, chain, scope, model_data)
 	if not model_name then
 		return nil
 	end
 
 	return M.__walk_chain(model_name, vim.list_slice(chain, 2, #chain - 1), model_data)
+end
+
+--- Find the receiver chain of an attribute access at the cursor
+---
+--- `Post.objects.`      -> { "Post", "objects" }, ""
+--- `Post.objects.pub`   -> { "Post", "objects" }, "pub"
+--- `Post.objects.filter(x=1).` -> { "Post", "objects", "filter", "()" }, ""
+--- @param bufnr number
+--- @param row number
+--- @param col number
+--- @return { chain: string[], prefix: string, scope: TSNode|nil }|nil
+function M.attribute(bufnr, row, col)
+	local anchor = M.__node_at(bufnr, row, col)
+	if not anchor then
+		return nil
+	end
+
+	local statement = M.__statement(anchor)
+	if not statement then
+		return nil
+	end
+
+	local best = nil
+
+	local function visit(node)
+		local node_type = node:type()
+		if (node_type == "attribute" or node_type == "call") and M.__ends_before(node, row, col) then
+			best = M.__closest(best, node)
+		end
+
+		for _, child in ipairs(node:named_children()) do
+			visit(child)
+		end
+	end
+
+	if statement:type() == "module" then
+		for _, child in ipairs(statement:named_children()) do
+			visit(child)
+		end
+	else
+		visit(statement)
+	end
+
+	if not best then
+		return nil
+	end
+
+	local end_row, end_col = best:end_()
+	if end_row ~= row then
+		return nil
+	end
+
+	local receiver = best
+	local prefix = nil
+	local gap = M.__text_between(bufnr, end_row, end_col, row, col)
+
+	if gap == "." then
+		prefix = ""
+	elseif gap == "" then
+		-- The attribute being typed is the last segment of the node
+		local attribute = best:field("attribute")[1]
+		if not attribute or attribute:type() ~= "identifier" then
+			return nil
+		end
+
+		prefix = M.__text(attribute, bufnr)
+		receiver = best:field("object")[1]
+	else
+		-- The cursor sits inside the attribute identifier
+		local typed = gap:match("^%.([%w_]*)$")
+		if not typed then
+			return nil
+		end
+
+		prefix = typed
+	end
+
+	local chain = M.__flatten(receiver, bufnr)
+	if #chain == 0 then
+		return nil
+	end
+
+	return {
+		chain = chain,
+		prefix = prefix,
+		scope = M.__scope(anchor),
+	}
+end
+
+--- Resolve the model behind an attribute access such as `Post.objects.`
+---
+--- Only manager, queryset and reverse relation receivers are accepted: a
+--- plain instance attribute has no ORM meaning for completion.
+--- @param bufnr number
+--- @param chain string[]
+--- @param scope TSNode|nil
+--- @param model_data ModelData|nil
+--- @return string|nil
+function M.attribute_model(bufnr, chain, scope, model_data)
+	if #chain == 0 then
+		return nil
+	end
+
+	local model_name = M.__receiver(bufnr, chain, scope, model_data)
+	if not model_name then
+		return nil
+	end
+
+	local last = chain[#chain]
+
+	if last ~= "()" and not M.__is_manager(model_name, last, model_data) then
+		if not model_data then
+			return nil
+		end
+
+		local field = model_data:get_instance_field(model_name, last)
+		if not field or not field.related_model or not field.type:match("Rel$") then
+			return nil
+		end
+	end
+
+	return M.__walk_chain(model_name, vim.list_slice(chain, 2, #chain), model_data)
 end
 
 --- Analyse the syntax around the cursor

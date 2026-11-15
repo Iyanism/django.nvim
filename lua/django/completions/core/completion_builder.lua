@@ -465,4 +465,105 @@ function M.__make_pk_item(model_name, pk_name, label_prefix, model_data)
 	}
 end
 
+-- =============================================================================
+-- Manager and queryset attribute completion
+-- =============================================================================
+
+--- Find the manager a receiver chain goes through
+--- @param model_name string
+--- @param chain string[]
+--- @param model_data ModelData
+--- @return string|nil
+function M.__manager_name(model_name, chain, model_data)
+	for index = 2, #chain do
+		local segment = chain[index]
+		if segment ~= "()" and model_data:get_manager(model_name, segment) then
+			return segment
+		end
+	end
+
+	-- Fallback for schemas without manager data
+	for index = 2, #chain do
+		if chain[index] == "objects" then
+			return "objects"
+		end
+	end
+
+	local default = model_data:get_default_manager(model_name)
+	return default and default.name or nil
+end
+
+--- Create a manager or queryset method completion item
+---@param receiver string Receiver label, e.g. "Post.objects"
+---@param name string Method name
+---@param meta MethodInfo|nil
+---@param detail string
+---@return table
+function M.__make_method_item(receiver, name, meta, detail)
+	local signature = meta and meta.signature or "()"
+	local lines = {
+		"```python",
+		string.format("%s.%s%s", receiver, name, signature),
+		"```",
+	}
+
+	if meta and meta.doc and meta.doc ~= "" then
+		table.insert(lines, "")
+		table.insert(lines, meta.doc)
+	end
+
+	return {
+		label = name,
+		kind_name = M.KIND_NAME,
+		kind_icon = M.KIND_ICON,
+		kind_hl = M.KIND_HL,
+		detail = detail,
+		documentation = { kind = "markdown", value = table.concat(lines, "\n") },
+	}
+end
+
+--- Build completion items for a manager or queryset attribute access
+--- @param model_name string Model the receiver resolves to
+--- @param chain string[] Receiver chain, e.g. { "Post", "objects" }
+--- @return table[] items Blink completion items
+function M.build_attribute(model_name, chain)
+	local model_data = ModelData.get_instance()
+	if not model_data then
+		return {}
+	end
+
+	local manager_name = M.__manager_name(model_name, chain, model_data)
+	local manager = manager_name and model_data:get_manager(model_name, manager_name) or nil
+	local receiver = model_name .. "." .. (manager_name or "objects")
+
+	local items = {}
+	local seen = {}
+
+	local function add(name, meta, detail)
+		if seen[name] then
+			return
+		end
+
+		seen[name] = true
+		table.insert(items, M.__make_method_item(receiver, name, meta, detail))
+	end
+
+	if manager then
+		for _, name in ipairs(vim.fn.sort(vim.tbl_keys(manager.methods or {}))) do
+			add(name, manager.methods[name], "Manager method")
+		end
+
+		for _, name in ipairs(vim.fn.sort(vim.tbl_keys(manager.queryset_methods or {}))) do
+			add(name, manager.queryset_methods[name], "QuerySet method")
+		end
+	end
+
+	local builtin = model_data:get_queryset_methods()
+	for _, name in ipairs(vim.fn.sort(vim.tbl_keys(builtin))) do
+		add(name, builtin[name], "QuerySet method")
+	end
+
+	return items
+end
+
 return M

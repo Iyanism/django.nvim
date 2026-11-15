@@ -11,10 +11,12 @@ local imports = require("django.completions.core.imports")
 local ModelData = require("django.completions.core.model_data")
 
 ---@class DjangoCompletionContext
+---@field kind "argument"|"attribute"
 ---@field model_name string Model the ORM path is rooted at
----@field method string QuerySet method
+---@field method string|nil QuerySet method (argument completion only)
 ---@field prefix string Path typed so far
----@field arg_kind "keyword"|"positional"|"string"|"bare"
+---@field arg_kind "keyword"|"positional"|"string"|"bare"|nil
+---@field chain string[]|nil Receiver chain (attribute completion only)
 ---@field source "treesitter"|"hover"
 
 --- Resolve the completion context at a position
@@ -25,25 +27,42 @@ local ModelData = require("django.completions.core.model_data")
 --- @return DjangoCompletionContext|nil
 function M.parse(bufnr, line, col)
 	local shape = ts_context.analyze(bufnr, line, col)
-	if not shape then
+	if shape then
+		local model_name = ts_context.receiver_model(bufnr, shape.chain, shape.scope, ModelData.get_instance())
+		if model_name and M.is_known_model(model_name) then
+			return M.__context(shape, model_name, "treesitter")
+		end
+
+		if not M.__wants_hover(bufnr, shape) then
+			return nil
+		end
+
+		model_name = hover_context.resolve(bufnr, line, col)
+		if not model_name then
+			return nil
+		end
+
+		return M.__context(shape, model_name, "hover")
+	end
+
+	-- Attribute access: Post.objects. / Post.published. / qs.filter(...).
+	local attribute = ts_context.attribute(bufnr, line, col)
+	if not attribute then
 		return nil
 	end
 
-	local model_name = ts_context.receiver_model(bufnr, shape.chain, shape.scope, ModelData.get_instance())
-	if model_name and M.is_known_model(model_name) then
-		return M.__context(shape, model_name, "treesitter")
-	end
-
-	if not M.__wants_hover(bufnr, shape) then
+	local model_name = ts_context.attribute_model(bufnr, attribute.chain, attribute.scope, ModelData.get_instance())
+	if not model_name or not M.is_known_model(model_name) then
 		return nil
 	end
 
-	model_name = hover_context.resolve(bufnr, line, col)
-	if not model_name then
-		return nil
-	end
-
-	return M.__context(shape, model_name, "hover")
+	return {
+		kind = "attribute",
+		model_name = model_name,
+		prefix = attribute.prefix,
+		chain = attribute.chain,
+		source = "treesitter",
+	}
 end
 
 --- Check whether the runtime schema knows a model
@@ -89,6 +108,7 @@ end
 --- @return DjangoCompletionContext
 function M.__context(shape, model_name, source)
 	return {
+		kind = "argument",
 		model_name = model_name,
 		method = shape.method,
 		prefix = shape.prefix,
