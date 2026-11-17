@@ -2,20 +2,24 @@
 
 ## Active In-Flight
 - **Current Work Package:** WP-4A.1 — Template Discovery & Path Completion
-- **Immediate Sub-step:** Commit 1 of 3 — adopt the handoff protocol (`PROGRESS.md`, `.gitignore`, `AGENTS.md`), then commit 2 (template introspection script + fixtures + pytest contract).
+- **Immediate Sub-step:** Commit 3 of 3 — Lua template data/context/completion modules, blink dispatch, config, health, watcher, command, specs.
 - **Files Being Touched:**
   - `PROGRESS.md`
-  - `.gitignore`
-  - `AGENTS.md`
-- **Remaining for WP-4A.1:**
-  - `scripts/get_templates.py`: add `schema_version` and a sorted `names` array
-  - `tests/python/test_scripts.py`: contract test for `get_templates.py`
   - `lua/django/templates/{data,context,completion,init}.lua`
-  - `lua/django/completions/blink.lua`: template dispatch, template filetypes, `/` trigger
-  - `lua/django/config.lua`: `templates` section (`include_third_party = false` by default)
-  - `lua/django/health.lua`: `cache:DjangoTemplates` + `templates` item
-  - `lua/django/init.lua`, `plugin/django.lua`: `:DjangoTemplatesRefresh`
-  - `tests/unit/template_{data,context,completion}_spec.lua`, `health_spec.lua`, `smoke_spec.lua`
+  - `lua/django/completions/blink.lua`
+  - `lua/django/config.lua`
+  - `lua/django/health.lua`
+  - `lua/django/init.lua`
+  - `plugin/django.lua`
+  - `tests/unit/template_{data,context,completion}_spec.lua`
+  - `tests/unit/health_spec.lua`
+  - `tests/unit/smoke_spec.lua`
+- **Design decisions (confirmed with the user):**
+  - Project templates only by default; `templates.include_third_party = true` opts into installed-app templates.
+  - Python call sites: `render`, `render_to_string`, `get_template`, `select_template`, `TemplateResponse`/`SimpleTemplateResponse`, `template_name=` / `template=` keywords, and `template_name` / `self.template_name` assignments.
+  - File completions only (no synthetic `dir/` entries).
+  - README stays untouched in this work package.
+  - Items carry an explicit `textEdit` (string content start → cursor) so `/` and `.` in the typed path never collide with blink's keyword range.
 
 ---
 
@@ -41,6 +45,9 @@
 
 ### Phase 4A: Ecosystem Navigation
 - [ ] WP-4A.1 — Template Discovery & Path Completion (active)
+  - [x] Commit 1: handoff protocol (`PROGRESS.md`, `AGENTS.md`, `.gitignore`)
+  - [x] Commit 2: `scripts/get_templates.py` (`schema_version`, sorted `names`), template fixtures, `TEMPLATES[0].DIRS`, pytest contract
+  - [ ] Commit 3: Lua template modules, blink dispatch, config, health, watcher, command, specs
 - [ ] WP-4A.2 — View ↔ Template Navigation (`gd` / `:DjangoTemplate`)
 - [ ] WP-4A.3 — URL Pattern Introspection & `reverse()` / `{% url %}` Intelligence
 - [ ] WP-4A.4 — View Route Virtual Annotations
@@ -49,10 +56,10 @@
 
 ## Test Gate Status
 - **Lua Unit Suite:** 194 passed, 0 failed, 0 skipped (`nvim --headless --noplugin -u NONE -l tests/run.lua`)
-- **Python Contract Suite:** 8 passed (`uv run pytest -q`)
+- **Python Contract Suite:** 9 passed (`uv run pytest -q`)
 
 ---
 
 ## Next Up
-- **WP-4A.1, commit 2:** template introspection script (`schema_version`, `names`) + fixtures + pytest contract.
-- **WP-4A.1, commit 3:** Lua template data/context/completion modules, blink dispatch, config, health, watcher, command, specs.
+- **WP-4A.1, commit 3:** template completion implementation (see Active In-Flight).
+- **WP-4A.2:** resolve template strings under the cursor and jump to the file (`gd` / `:DjangoTemplate`).

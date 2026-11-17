@@ -227,6 +227,49 @@ def test_get_completion_data_extracts_meta() -> None:
 
 
 
+def test_get_templates_discovers_project_templates() -> None:
+    data = decode_stdout(run_script("get_templates.py"))
+
+    assert data["schema_version"] == 1
+    assert isinstance(data["templates"], list)
+    assert data["templates"]
+
+    # `names` is a deterministic, sorted view of `by_name`
+    assert data["names"] == sorted(data["names"])
+    assert set(data["names"]) == set(data["by_name"])
+
+    for template in data["templates"]:
+        assert {"name", "file", "app", "source", "in_project"} <= template.keys()
+        assert Path(template["file"]).is_file(), template["file"]
+        assert template["source"] in {"filesystem", "app"}
+
+    by_name = data["by_name"]
+    project_names = {
+        "base.html",
+        "blog/post_list.html",
+        "blog/post_detail.html",
+        "blog/includes/pagination.html",
+    }
+    for name in project_names:
+        assert name in by_name
+        assert by_name[name]["in_project"] is True
+
+    assert by_name["blog/post_list.html"]["app"] == "blog"
+    assert by_name["blog/post_list.html"]["source"] == "app"
+    assert by_name["base.html"]["app"] is None
+    assert by_name["base.html"]["source"] == "filesystem"
+
+    # Installed-app templates are discovered but flagged as third-party so the
+    # Lua layer can hide them by default.
+    admin = by_name.get("admin/404.html")
+    assert admin is not None
+    assert admin["in_project"] is False
+
+    dirs = data["dirs"]
+    assert any(d["source"] == "filesystem" and d["in_project"] for d in dirs)
+    assert any(d["source"] == "app" and d["app"] == "blog" for d in dirs)
+
+
 def test_scripts_report_errors_on_stderr() -> None:
     proc = run_script("get_models.py", env={"DJANGO_SETTINGS_MODULE": "does_not_exist.settings"})
 

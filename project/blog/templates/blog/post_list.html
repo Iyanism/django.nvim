@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+
+{% block title %}Post List{% endblock %}
+
+{% block content %}
+    <h2>Posts</h2>
+    {% for post in posts %}
+        <article>
+            <h3>{{ post.title }}</h3>
+            <p>{{ post.excerpt }}</p>
+        </article>
+    {% endfor %}
+    {% include "blog/includes/pagination.html" %}
+{% endblock %}
