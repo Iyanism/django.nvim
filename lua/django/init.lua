@@ -8,6 +8,7 @@ function M.setup(opts)
 	require("django.pickers.views").setup()
 	require("django.pickers.models").setup()
 	require("django.completions").setup()
+	require("django.templates").setup()
 	require("django.annotations.views").setup()
 
 	require("django.watcher").setup()
@@ -19,6 +20,7 @@ function M.refresh_all()
 	require("django.pickers.views").refresh()
 	require("django.pickers.models").refresh()
 	require("django.completions").refresh()
+	require("django.templates").refresh()
 end
 
 function M.clear_all_cache()

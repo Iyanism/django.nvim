@@ -28,6 +28,13 @@ M.default = {
 			file_watch_patterns = { "**/models.py", "**/models/*.py" },
 		},
 	},
+	templates = {
+		enabled = true, -- complete template paths in Python and Django templates
+		include_third_party = false, -- also offer templates from installed apps (site-packages)
+		auto_refresh = {
+			file_watch_patterns = { "**/templates/**", "**/settings.py" },
+		},
+	},
 	shell = {
 		command = "shell", -- "shell", "shell_plus", "shell_plus --ipython", etc.
 		position = "right", -- "bottom", "top", "left", "right", "float"

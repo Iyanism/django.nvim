@@ -1,7 +1,11 @@
 local utils = require("django.utils")
 local async = require("django.async")
+local config = require("django.config")
 local context_parser = require("django.completions.core.context_parser")
 local completion_builder = require("django.completions.core.completion_builder")
+local template_context = require("django.templates.context")
+local template_completion = require("django.templates.completion")
+local TemplateData = require("django.templates.data")
 
 local Source = {}
 
@@ -32,26 +36,50 @@ function Source.new(name)
 end
 
 function Source:enabled()
-	if vim.bo.filetype ~= "python" then
-		return false
-	end
-
 	if not utils.is_django_project() then
 		return false
 	end
 
-	return true
+	local filetype = vim.bo.filetype
+	if filetype == "python" then
+		return true
+	end
+
+	local templates = config.current.templates or {}
+	return templates.enabled ~= false and template_context.TEMPLATE_FILETYPES[filetype] == true
 end
 
---- Trigger the source when a dot or quote is typed so manager, queryset
---- attributes and Meta options/fields are offered without a manual request
+--- Trigger the source when a dot, quote or path separator is typed so
+--- manager attributes, Meta options, template paths and nested template
+--- directories are offered without a manual request
 function Source.get_trigger_characters()
-	return { ".", '"', "'" }
+	return { ".", '"', "'", "/" }
 end
 
 function Source:get_completions(ctx, resolve)
 	async.run(function()
-		local parsed = context_parser.parse(ctx.bufnr, ctx.cursor[1] - 1, ctx.cursor[2])
+		local row = ctx.cursor[1] - 1
+		local col = ctx.cursor[2]
+		local filetype = vim.bo[ctx.bufnr].filetype
+
+		local template = template_context.detect(ctx.bufnr, row, col, filetype)
+		if template then
+			local items = Source.__template_items(template, row, col)
+
+			if #items == 0 then
+				resolve()
+				return
+			end
+
+			resolve({
+				items = items,
+				is_incomplete_forward = true,
+				is_incomplete_backward = false,
+			})
+			return
+		end
+
+		local parsed = context_parser.parse(ctx.bufnr, row, col)
 
 		if not parsed then
 			resolve()
@@ -79,6 +107,27 @@ function Source:get_completions(ctx, resolve)
 			is_incomplete_backward = parsed.prefix:sub(-2) == "__",
 		})
 	end)
+end
+
+--- Build template completion items for a detected string context
+--- @param detected table
+--- @param row number
+--- @param col number
+--- @return table[]
+function Source.__template_items(detected, row, col)
+	local data = TemplateData.get_instance()
+	if not data then
+		return {}
+	end
+
+	local templates = config.current.templates or {}
+	return template_completion.build(detected.prefix, data, {
+		include_third_party = templates.include_third_party,
+		row = row,
+		content_start = detected.content_start,
+		content_end = detected.content_end,
+		col = col,
+	})
 end
 
 return Source

@@ -1,25 +1,12 @@
 # django.nvim — Project Progress & Handoff State
 
 ## Active In-Flight
-- **Current Work Package:** WP-4A.1 — Template Discovery & Path Completion
-- **Immediate Sub-step:** Commit 3 of 3 — Lua template data/context/completion modules, blink dispatch, config, health, watcher, command, specs.
-- **Files Being Touched:**
-  - `PROGRESS.md`
-  - `lua/django/templates/{data,context,completion,init}.lua`
-  - `lua/django/completions/blink.lua`
-  - `lua/django/config.lua`
-  - `lua/django/health.lua`
-  - `lua/django/init.lua`
-  - `plugin/django.lua`
-  - `tests/unit/template_{data,context,completion}_spec.lua`
-  - `tests/unit/health_spec.lua`
-  - `tests/unit/smoke_spec.lua`
-- **Design decisions (confirmed with the user):**
-  - Project templates only by default; `templates.include_third_party = true` opts into installed-app templates.
-  - Python call sites: `render`, `render_to_string`, `get_template`, `select_template`, `TemplateResponse`/`SimpleTemplateResponse`, `template_name=` / `template=` keywords, and `template_name` / `self.template_name` assignments.
-  - File completions only (no synthetic `dir/` entries).
-  - README stays untouched in this work package.
-  - Items carry an explicit `textEdit` (string content start → cursor) so `/` and `.` in the typed path never collide with blink's keyword range.
+- None. WP-4A.1 is complete and committed.
+- **Next target:** WP-4A.2 — View ↔ Template Navigation (`gd` / `:DjangoTemplate`)
+  - Reuse `lua/django/templates/context.lua` to find the template string under the cursor (Python call sites and `{% extends %}` / `{% include %}`).
+  - Resolve the name to `TemplateData.by_name[name].file` and jump to it.
+  - Add a buffer-local `gd` mapping (or definition handler) plus `:DjangoTemplate`.
+  - Cover both the cached path (`TemplateData.peek`) and a refresh on miss.
 
 ---
 
@@ -44,10 +31,14 @@
 - [x] Model.Meta options and field-list completions (Step 7)
 
 ### Phase 4A: Ecosystem Navigation
-- [ ] WP-4A.1 — Template Discovery & Path Completion (active)
+- [x] WP-4A.1 — Template Discovery & Path Completion
   - [x] Commit 1: handoff protocol (`PROGRESS.md`, `AGENTS.md`, `.gitignore`)
   - [x] Commit 2: `scripts/get_templates.py` (`schema_version`, sorted `names`), template fixtures, `TEMPLATES[0].DIRS`, pytest contract
-  - [ ] Commit 3: Lua template modules, blink dispatch, config, health, watcher, command, specs
+  - [x] Commit 3: `lua/django/templates/{data,context,completion,init}.lua`, blink dispatch, `templates` config, health item, watcher, `:DjangoTemplatesRefresh`, specs
+  - Project templates only by default; `templates.include_third_party = true` opts into installed-app templates.
+  - Python call sites: `render`, `render_to_string`, `get_template`, `select_template`, `TemplateResponse`/`SimpleTemplateResponse`, `template_name=` / `template=` keywords, `template_name` / `self.template_name` assignments.
+  - Items carry an explicit `textEdit` (string content start → closing quote or cursor), so `/` and `.` never collide with blink's keyword range.
+  - Known limitation: multi-line Python calls (template string on its own line) are not detected yet; single-line calls and all template tags are.
 - [ ] WP-4A.2 — View ↔ Template Navigation (`gd` / `:DjangoTemplate`)
 - [ ] WP-4A.3 — URL Pattern Introspection & `reverse()` / `{% url %}` Intelligence
 - [ ] WP-4A.4 — View Route Virtual Annotations
@@ -55,11 +46,11 @@
 ---
 
 ## Test Gate Status
-- **Lua Unit Suite:** 194 passed, 0 failed, 0 skipped (`nvim --headless --noplugin -u NONE -l tests/run.lua`)
+- **Lua Unit Suite:** 232 passed, 0 failed, 0 skipped (`nvim --headless --noplugin -u NONE -l tests/run.lua`)
 - **Python Contract Suite:** 9 passed (`uv run pytest -q`)
 
 ---
 
 ## Next Up
-- **WP-4A.1, commit 3:** template completion implementation (see Active In-Flight).
-- **WP-4A.2:** resolve template strings under the cursor and jump to the file (`gd` / `:DjangoTemplate`).
+- **WP-4A.2:** template string → file navigation (see Active In-Flight).
+- Then WP-4A.3 (URL introspection) and WP-4A.4 (route annotations).

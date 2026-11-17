@@ -53,7 +53,44 @@ helpers.describe("health", function()
 			for _, cache_name in ipairs(health.CACHE_NAMES) do
 				helpers.ok(by_name["cache:" .. cache_name] ~= nil, "missing cache item " .. cache_name)
 			end
+			helpers.ok(by_name.templates ~= nil, "missing the templates item")
 		end)
+	end)
+
+	helpers.it("__templates_item reports the disabled state", function()
+		config.setup({ templates = { enabled = false } })
+
+		local item = health.__templates_item()
+
+		config.setup({})
+
+		helpers.eq("info", item.status)
+		helpers.contains(item.message, "disabled")
+	end)
+
+	helpers.it("__templates_item counts cached templates", function()
+		local TemplateData = require("django.templates.data")
+		local original = TemplateData.peek
+		TemplateData.peek = function()
+			return TemplateData.new({
+				schema_version = 1,
+				templates = {
+					{ name = "base.html", file = "/tmp/base.html", source = "filesystem", in_project = true },
+					{ name = "admin/404.html", file = "/tmp/404.html", app = "admin", source = "app", in_project = false },
+				},
+				by_name = {},
+				names = {},
+				dirs = { { path = "/tmp/templates", source = "filesystem", in_project = true } },
+			})
+		end
+
+		local item = health.__templates_item()
+		TemplateData.peek = original
+
+		helpers.eq("ok", item.status)
+		helpers.contains(item.message, "2 template(s)")
+		helpers.contains(item.message, "1 in project")
+		helpers.contains(item.message, "1 dir(s)")
 	end)
 
 	helpers.it("render() emits one line per item and includes hints", function()

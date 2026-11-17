@@ -15,7 +15,7 @@ local config = require("django.config")
 M.PROBE_TIMEOUT = 10000
 
 --- Cache names inspected by the doctor
-M.CACHE_NAMES = { "DjangoViews", "DjangoModels", "completions_v2" }
+M.CACHE_NAMES = { "DjangoViews", "DjangoModels", "completions_v2", "DjangoTemplates" }
 
 --- Display order for report items
 M.ORDER = {
@@ -35,6 +35,8 @@ M.ORDER = {
 	"cache:DjangoViews",
 	"cache:DjangoModels",
 	"cache:completions_v2",
+	"cache:DjangoTemplates",
+	"templates",
 	"completion_ready",
 }
 
@@ -132,6 +134,8 @@ function M.inspect()
 	for _, cache_name in ipairs(M.CACHE_NAMES) do
 		table.insert(items, M.__cache_item(cache, cache_name, root))
 	end
+
+	table.insert(items, M.__templates_item())
 
 	local has_cache = vim.fn.filereadable(cache.path("completions_v2", root)) == 1
 	if not root then
@@ -508,6 +512,41 @@ function M.__diagnostics_policy_item()
 			"static checks %s, pogo arbitration: %s",
 			diagnostics.enabled and "enabled" or "disabled",
 			diagnostics.pogo or "auto"
+		),
+	}
+end
+
+--- Report template discovery readiness
+--- @return DjangoHealthItem
+function M.__templates_item()
+	local templates = config.current.templates or {}
+
+	if templates.enabled == false then
+		return {
+			name = "templates",
+			status = "info",
+			message = "template completions disabled",
+		}
+	end
+
+	local data = require("django.templates.data").peek()
+	if not data then
+		return {
+			name = "templates",
+			status = "warn",
+			message = "templates are not cached yet",
+			hint = "run :DjangoTemplatesRefresh",
+		}
+	end
+
+	return {
+		name = "templates",
+		status = "ok",
+		message = string.format(
+			"%d template(s) (%d in project) in %d dir(s)",
+			#data.templates,
+			#data:in_project(),
+			#data.dirs
 		),
 	}
 end
