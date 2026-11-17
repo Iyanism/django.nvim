@@ -1,6 +1,9 @@
 # Agent Guidelines for django.nvim
 
-**Always response in Korean.**
+## Cross-Harness Continuity Protocol
+- Always read `PROGRESS.md` at the repository root on startup to know the exact project status and where work left off.
+- Before editing code for a work package, add/update `## Active In-Flight` at the top of `PROGRESS.md`.
+- After tests pass and changes are committed, update `PROGRESS.md` to reflect completed items, current test gate counts, and the next target.
 
 ## Project Overview
 
