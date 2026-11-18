@@ -90,7 +90,7 @@ helpers.describe("template_mappings", function()
 	end)
 
 	helpers.it("honours templates.goto_definition = false", function()
-		config.setup({ templates = { goto_definition = false } })
+		config.setup({ templates = { goto_definition = false }, urls = { goto_definition = false } })
 		templates.setup()
 
 		local bufnr = buffer("htmldjango")
@@ -102,12 +102,26 @@ helpers.describe("template_mappings", function()
 		helpers.eq(nil, map)
 	end)
 
+	helpers.it("keeps gd for URLs when template gd is off", function()
+		config.setup({ templates = { goto_definition = false } })
+		templates.setup()
+
+		local bufnr = buffer("htmldjango")
+		local map = gd_mapping(bufnr)
+		vim.api.nvim_buf_delete(bufnr, { force = true })
+
+		reset()
+
+		helpers.ok(map ~= nil, "expected a gd mapping")
+		helpers.eq(templates.MAPPING_DESC, map.desc)
+	end)
+
 	helpers.it("removes its mapping when disabled later", function()
 		reset()
 		local bufnr = buffer("htmldjango")
 		helpers.ok(gd_mapping(bufnr) ~= nil, "expected the mapping first")
 
-		config.setup({ templates = { goto_definition = false } })
+		config.setup({ templates = { goto_definition = false }, urls = { goto_definition = false } })
 		templates.setup()
 
 		local map = gd_mapping(bufnr)
@@ -116,6 +130,63 @@ helpers.describe("template_mappings", function()
 		reset()
 
 		helpers.eq(nil, map)
+	end)
+
+	helpers.it("navigates a {% url %} tag to its view", function()
+		reset()
+		local UrlData = require("django.urls.data")
+		local path = vim.fn.tempname() .. ".py"
+		vim.fn.writefile({ "line 1", "line 2", "line 3", "line 4", "line 5" }, path)
+
+		local url = {
+			name = "blog:post_detail",
+			short_name = "post_detail",
+			namespace = "blog",
+			pattern = "blog/post/<slug:slug>/",
+			params = { "slug" },
+			view = "project.blog.views.post_detail",
+			file = path,
+			line = 5,
+			pos = { 5, 0 },
+			kind = "function",
+			urlconf = "project.blog.urls",
+			methods = {},
+			in_project = true,
+		}
+
+		UrlData.clear()
+		UrlData.set_instance({
+			schema_version = 1,
+			urls = { url },
+			by_name = { ["blog:post_detail"] = url },
+			names = { "blog:post_detail" },
+			namespaces = { "blog" },
+		})
+
+		local bufnr = vim.api.nvim_create_buf(false, true)
+		vim.api.nvim_buf_set_lines(bufnr, 0, -1, false, { '{% url "blog:post_detail" %}' })
+		vim.bo[bufnr].filetype = "htmldjango"
+		vim.api.nvim_set_current_buf(bufnr)
+		vim.api.nvim_win_set_cursor(0, { 1, 14 })
+
+		templates.__goto_definition()
+
+		local jumped = vim.api.nvim_get_current_buf()
+		local cursor = vim.api.nvim_win_get_cursor(0)
+
+		UrlData.clear()
+		if jumped ~= bufnr then
+			vim.cmd("enew")
+		end
+		if vim.api.nvim_buf_is_valid(jumped) then
+			vim.api.nvim_buf_delete(jumped, { force = true })
+		end
+		if vim.api.nvim_buf_is_valid(bufnr) then
+			vim.api.nvim_buf_delete(bufnr, { force = true })
+		end
+		vim.fn.delete(path)
+
+		helpers.eq(5, cursor[1])
 	end)
 
 	helpers.it("falls back to the built-in gd off a template literal", function()

@@ -38,6 +38,13 @@ vim.api.nvim_create_user_command("DjangoTemplate", function(opts)
 	end
 end, { nargs = "?", desc = "Open the Django template under the cursor or by name" })
 
+vim.api.nvim_create_user_command("DjangoUrl", function(opts)
+	local result = require("django.urls.navigate").goto_url({ name = opts.args })
+	if result == false then
+		vim.notify("No URL name under the cursor", vim.log.levels.WARN)
+	end
+end, { nargs = "?", desc = "Open the view for the Django URL under the cursor or by name" })
+
 vim.api.nvim_create_user_command("DjangoRefreshAll", function()
 	require("django").refresh_all()
 end, {})
@@ -143,11 +150,24 @@ local keymaps = {
 		desc = "Django Template",
 		icon = "󰈙",
 	},
+	{
+		key = "<leader>Dju",
+		mode = "n",
+		action = function()
+			require("django.urls.navigate").goto_url()
+		end,
+		desc = "Django URL",
+		icon = "󰌷",
+	},
 }
 
 vim.keymap.set("n", "<Plug>(django-goto-template)", function()
 	require("django.templates.navigate").goto_template()
 end, { desc = "Django: go to template" })
+
+vim.keymap.set("n", "<Plug>(django-goto-url)", function()
+	require("django.urls.navigate").goto_url()
+end, { desc = "Django: go to URL view" })
 
 for _, map in ipairs(keymaps) do
 	vim.keymap.set(map.mode or "n", map.key, map.action, { desc = map.desc })

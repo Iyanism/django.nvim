@@ -15,7 +15,7 @@ local GOTO_FILETYPES = {
 }
 
 --- Description attached to the buffer-local gd mapping
-M.MAPPING_DESC = "Django: go to template"
+M.MAPPING_DESC = "Django: go to template or URL"
 
 function M.setup()
 	local templates = config.current.templates or {}
@@ -51,7 +51,8 @@ function M.__setup_mappings()
 	local augroup = vim.api.nvim_create_augroup("DjangoTemplateMappings", { clear = true })
 
 	local templates = config.current.templates or {}
-	if templates.goto_definition == false then
+	local urls = config.current.urls or {}
+	if templates.goto_definition == false and urls.goto_definition == false then
 		M.__unmap_buffers()
 		return
 	end
@@ -137,12 +138,23 @@ function M.__has_gd(bufnr)
 	return false
 end
 
---- Navigate to the template under the cursor, keeping the built-in gd otherwise
+--- Navigate to the template or URL under the cursor, keeping the built-in gd otherwise
 function M.__goto_definition()
-	local result = require("django.templates.navigate").goto_template()
-	if result == false then
-		vim.cmd("normal! gd")
+	if (config.current.templates or {}).goto_definition ~= false then
+		local result = require("django.templates.navigate").goto_template()
+		if result ~= false then
+			return
+		end
 	end
+
+	if (config.current.urls or {}).goto_definition ~= false then
+		local result = require("django.urls.navigate").goto_url({ silent = true })
+		if result ~= false then
+			return
+		end
+	end
+
+	vim.cmd("normal! gd")
 end
 
 M.data = TemplateData

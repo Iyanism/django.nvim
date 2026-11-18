@@ -1,16 +1,25 @@
 # django.nvim — Project Progress & Handoff State
 
 ## Active In-Flight
-- **WP-4A.3 — URL Pattern Introspection & `reverse()` / `{% url %}` Intelligence** (3 commits)
-  - Commit 1 (done): `scan_urls` namespaces/qualified names/params/kind/urlconf in
-    `scripts/get_views.py`; new `scripts/get_urls.py` (`DjangoUrls` index); pytest contract.
-  - Commit 2 (done): shared detector rules + `lua/django/urls/{data,context,completion,init}.lua`,
-    blink dispatch, `urls` config, health item, `:DjangoUrlsRefresh`.
-  - Commit 3 (in progress): `urls/navigate.lua`, `gd` URL fallback, `:DjangoUrl`, `<leader>Dju`,
-    `<Plug>(django-goto-url)`.
-  - Decisions: navigation defaults to the view (`urls.goto_target = "view"`, `"pattern"`
-    jumps to the `path()` line); third-party URL names hidden unless
-    `urls.include_third_party = true`; the 4A.1/4A.2 scanner is shared, not duplicated.
+- None. WP-4A.3 is complete and committed.
+- **Next target:** WP-4A.4 — View Route Virtual Annotations
+  - Annotate view functions/classes with the URL patterns that resolve to them.
+  - Reuse `DjangoViews` / `DjangoUrls` data; no new resolver walk.
+
+### WP-4A.3 delivered
+- Commit 1: `scan_urls` tracks resolver namespaces and the owning urlconf module; endpoints
+  carry `namespace`, `qualified_name`, `params`, `kind`, `urlconf`; `scripts/get_urls.py`
+  emits `schema_version`, sorted `names`, `by_name`, `namespaces`, and static `path()`
+  declaration lines (`url_file`/`url_line`).
+- Commit 2: shared string/tag scanner parameterized by rules; `lua/django/urls/`
+  (`data`, `context`, `completion`, `init`); blink dispatch for `reverse()`,
+  `reverse_lazy()`, `redirect()`, `viewname=` and `{% url %}`; `urls` config;
+  `cache:DjangoUrls` + `urls` health item; `:DjangoUrlsRefresh`.
+- Commit 3: `urls/navigate.lua` (view target by default, `goto_target = "pattern"` for
+  `path()` lines with view fallback), `gd` URL fallback in template buffers,
+  `:DjangoUrl`, `<leader>Dju`, `<Plug>(django-goto-url)`.
+- Third-party URL names are hidden from completion unless `urls.include_third_party = true`;
+  navigation still resolves them.
 
 ---
 
@@ -48,20 +57,19 @@
   - [x] Commit 2: buffer-local `gd` via a `FileType` augroup (skipped when `gd` is already mapped; `html` only under `/templates/`), `templates.goto_definition`, `:DjangoTemplate [name]`, `<Plug>(django-goto-template)`, `<leader>Djt`
   - `gd` falls back to the built-in command when the cursor is not on a template literal; Python buffers keep the LSP `gd`.
   - Multi-line Python calls resolve here even though completion still requires a single line.
-- [ ] WP-4A.3 — URL Pattern Introspection & `reverse()` / `{% url %}` Intelligence
+- [x] WP-4A.3 — URL Pattern Introspection & `reverse()` / `{% url %}` Intelligence
   - [x] Commit 1: `scan_urls` namespace/`qualified_name`/`params`/`kind`/`urlconf`, `scripts/get_urls.py` (`schema_version`, sorted `names`, `by_name`, AST `url_file`/`url_line`), picker search text, pytest contract
   - [x] Commit 2: URL completions (shared scanner rules, `urls/{data,context,completion,init}.lua`, blink, config, health, `:DjangoUrlsRefresh`)
-  - [ ] Commit 3: URL navigation (`urls/navigate.lua`, `gd` fallback, `:DjangoUrl`, `<leader>Dju`)
+  - [x] Commit 3: URL navigation (`urls/navigate.lua`, `gd` fallback, `:DjangoUrl`, `<leader>Dju`, `<Plug>(django-goto-url)`)
 - [ ] WP-4A.4 — View Route Virtual Annotations
 
 ---
 
 ## Test Gate Status
-- **Lua Unit Suite:** 306 passed, 0 failed, 0 skipped (`nvim --headless --noplugin -u NONE -l tests/run.lua`)
+- **Lua Unit Suite:** 327 passed, 0 failed, 0 skipped (`nvim --headless --noplugin -u NONE -l tests/run.lua`)
 - **Python Contract Suite:** 11 passed (`uv run pytest -q`)
 
 ---
 
 ## Next Up
-- **WP-4A.3:** URL pattern introspection + `reverse()` / `{% url %}` intelligence (see Active In-Flight).
-- Then WP-4A.4 (view route virtual annotations).
+- **WP-4A.4:** View route virtual annotations (see Active In-Flight).
