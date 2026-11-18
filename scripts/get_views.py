@@ -12,20 +12,20 @@ from django_utils import (  # pyright: ignore[reportMissingImports]  # noqa: E40
     setup_django,
 )
 
+HTTP_METHODS = ["get", "post", "put", "patch", "delete", "head", "options"]
+
 
 def get_method_line_numbers(view_class):
     method_lines = {}
     try:
         source_lines, source_start_line = inspect.getsourcelines(view_class)
 
-        http_methods = ["get", "post", "put", "patch", "delete", "head", "options"]
-
         for line_idx, line in enumerate(source_lines):
             stripped = line.strip()
             if stripped.startswith("def ") and "(" in stripped:
                 method_name = stripped.split("(")[0].replace("def ", "")
 
-                if method_name in http_methods:
+                if method_name in HTTP_METHODS:
                     method_lines[method_name] = source_start_line + line_idx
 
     except Exception:
@@ -122,12 +122,69 @@ def handle_viewset(base, view_class, callback):
     return endpoints
 
 
+def get_apiview_function(view_class):
+    """Recover the function behind DRF's ``@api_view`` wrapper.
+
+    ``api_view`` builds a dynamic ``WrappedAPIView`` whose handler closes over
+    the original function. The class has no source of its own, so the handler's
+    closure is the only way back to the ``def`` that the user wrote.
+    """
+    for method_name in HTTP_METHODS:
+        handler = view_class.__dict__.get(method_name)
+        if handler is None:
+            continue
+
+        try:
+            closure = inspect.getclosurevars(handler)
+        except (TypeError, ValueError):
+            continue
+
+        func = closure.nonlocals.get("func")
+        if func is not None:
+            return func
+
+    return None
+
+
+def handle_api_view_function(base, view_class):
+    """Emit one endpoint per allowed method for a DRF ``@api_view`` function."""
+    func = get_apiview_function(view_class)
+    if func is None:
+        return []
+
+    file_path, line_number = get_source_location(func)
+    if not file_path:
+        return []
+
+    allowed = sorted(
+        (method for method in getattr(view_class, "http_method_names", []) if method in HTTP_METHODS),
+        key=HTTP_METHODS.index,
+    )
+    # DRF always appends OPTIONS to the allowed methods; only report it when it
+    # is the sole method the decorator declares.
+    methods = [method for method in allowed if method != "options"] or allowed or ["get"]
+
+    return [
+        {
+            **base,
+            "view": f"{func.__module__}.{func.__name__}",
+            "view_name": func.__name__,
+            "view_display": f"{func.__name__}.{method.upper()}",
+            "file": file_path,
+            "line": line_number,
+            "pos": [line_number, 0],
+            "method": method,
+        }
+        for method in methods
+    ]
+
+
 def handle_apiview(base, view_class):
     endpoints = []
 
     file_path, class_line = get_source_location(view_class)
     if not file_path:
-        return endpoints
+        return handle_api_view_function(base, view_class)
 
     method_line_numbers = get_method_line_numbers(view_class)
 
@@ -202,6 +259,11 @@ def handle_django_view(base, view_class):
 
 
 def handle_function_view(base, callback):
+    # A decorator without functools.wraps leaves only its inner wrapper, which
+    # has no view of its own. Skip it instead of annotating the helper.
+    if "<locals>" in getattr(callback, "__qualname__", ""):
+        return []
+
     file_path, line_number = get_source_location(callback)
     if not file_path:
         return []

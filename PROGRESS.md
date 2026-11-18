@@ -7,11 +7,12 @@
     to `root pattern (N routes)`; new `tests/unit/annotations_spec.lua`.
     Also fixed the signature-end detector (`string.match` with an optional capture
     never matched, and Lua patterns cannot quantify a group).
-  - Commit 2 (in progress): recover DRF `@api_view` endpoints from
+  - Commit 2 (done): recover DRF `@api_view` endpoints from
     `inspect.getclosurevars(handler).nonlocals["func"]`; drop `<locals>` decorator
-    wrappers so `stats_bad` stops resolving to `wrapper`.
-  - Commit 3: `annotations.views.{enabled,show_names}`, reverse names in hints,
-    `:DjangoViewHints`, health item.
+    wrappers so `stats_bad` stops resolving to `wrapper`; hints sort methods in
+    canonical HTTP order.
+  - Commit 3 (in progress): `annotations.views.{enabled,show_names}`, reverse names
+    in hints, `:DjangoViewHints`, health item.
   - Decisions: `DjangoViews` stays the only data source (`qualified_name` from 4A.3);
     shared views render `# /blog/ (8 routes)`; names are opt-in.
 
@@ -72,14 +73,14 @@
   - [x] Commit 3: URL navigation (`urls/navigate.lua`, `gd` fallback, `:DjangoUrl`, `<leader>Dju`, `<Plug>(django-goto-url)`)
 - [ ] WP-4A.4 — View Route Virtual Annotations
   - [x] Commit 1: function-view hints (shared definition map, decorator/def resolution, root pattern + route count, `tests/unit/annotations_spec.lua`)
-  - [ ] Commit 2: DRF `@api_view` recovery + `<locals>` wrapper filter
+  - [x] Commit 2: DRF `@api_view` recovery + `<locals>` wrapper filter
   - [ ] Commit 3: `annotations.views.{enabled,show_names}`, reverse names, `:DjangoViewHints`, health item
 
 ---
 
 ## Test Gate Status
-- **Lua Unit Suite:** 336 passed, 0 failed, 0 skipped (`nvim --headless --noplugin -u NONE -l tests/run.lua`)
-- **Python Contract Suite:** 11 passed (`uv run pytest -q`)
+- **Lua Unit Suite:** 338 passed, 0 failed, 0 skipped (`nvim --headless --noplugin -u NONE -l tests/run.lua`)
+- **Python Contract Suite:** 13 passed (`uv run pytest -q`)
 
 ---
 

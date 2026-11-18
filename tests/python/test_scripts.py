@@ -297,6 +297,26 @@ def test_get_views_reports_url_metadata() -> None:
     }
 
 
+def test_get_views_recovers_drf_api_view_functions() -> None:
+    endpoints = decode_stdout(run_script("get_views.py"))
+
+    rows = [endpoint for endpoint in endpoints if endpoint["qualified_name"] == "blog:api_post_list"]
+    assert rows, "expected the DRF function view"
+    assert {row["kind"] for row in rows} == {"apiview"}
+    assert {row["method"] for row in rows} == {"get", "post"}
+
+    for row in rows:
+        assert row["file"].endswith("project/blog/views.py")
+        # inspect reports the decorator line, the def is right below it
+        assert row["line"] in {125, 126}
+
+    detail = [endpoint for endpoint in endpoints if endpoint["qualified_name"] == "blog:api_post_detail"]
+    assert {row["method"] for row in detail} == {"get", "put", "patch", "delete"}
+
+    # Decorators without functools.wraps must not leak their inner wrapper
+    assert all(endpoint["view_name"] != "wrapper" for endpoint in endpoints)
+
+
 def test_get_urls_indexes_reverse_names() -> None:
     data = decode_stdout(run_script("get_urls.py"))
 
@@ -347,6 +367,21 @@ def test_get_urls_indexes_reverse_names() -> None:
     assert category["kind"] == "viewset"
     assert category["methods"] == ["get", "post"]
     assert "url_file" not in category
+
+
+def test_get_urls_includes_drf_function_views() -> None:
+    data = decode_stdout(run_script("get_urls.py"))
+
+    api = data["by_name"]["blog:api_post_list"]
+    assert api["kind"] == "apiview"
+    assert api["in_project"] is True
+    assert api["methods"] == ["get", "post"]
+    assert api["file"].endswith("project/blog/views.py")
+    assert api["line"] in {125, 126}
+    assert api["url_file"].endswith("project/blog/urls.py")
+
+    detail = data["by_name"]["blog:api_post_detail"]
+    assert detail["methods"] == ["get", "put", "patch", "delete"]
 
 
 def test_scripts_report_errors_on_stderr() -> None:

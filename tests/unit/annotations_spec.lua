@@ -170,6 +170,50 @@ helpers.describe("annotations_views", function()
 		helpers.eq({ "    # /blog/post/<slug>/" }, result[3])
 	end)
 
+	helpers.it("annotates DRF api_view functions with their methods", function()
+		local bufnr, path = buffer({
+			'@api_view(["GET", "POST"])',
+			"def api_post_list(request):",
+			"    return Response({})",
+		})
+		local data = {
+			endpoint("api_post_list", 1, "api/posts/", { file = path, kind = "apiview", method = "get" }),
+			endpoint("api_post_list", 1, "api/posts/", { file = path, kind = "apiview", method = "post" }),
+		}
+
+		render(bufnr, data)
+		local result = hints(bufnr)
+		drop(bufnr)
+
+		helpers.eq(nil, result[0])
+		helpers.eq({ "    # GET /api/posts/ · POST /api/posts/" }, result[1])
+	end)
+
+	helpers.it("orders method hints canonically", function()
+		local bufnr, path = buffer({ "def api_post_detail(request, pk):", "    return Response({})" })
+		local data = {}
+
+		for _, method in ipairs({ "delete", "get", "patch", "put" }) do
+			table.insert(
+				data,
+				endpoint("api_post_detail", 1, "api/posts/<pk>/", {
+					file = path,
+					kind = "apiview",
+					method = method,
+				})
+			)
+		end
+
+		render(bufnr, data)
+		local result = hints(bufnr)
+		drop(bufnr)
+
+		helpers.contains(
+			result[0][1],
+			"GET /api/posts/<pk>/ · PUT /api/posts/<pk>/ · PATCH /api/posts/<pk>/ · DELETE /api/posts/<pk>/"
+		)
+	end)
+
 	helpers.it("keeps class roots and method hints", function()
 		local bufnr, path = buffer({
 			"class FeaturedPostsView(View):",

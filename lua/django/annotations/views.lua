@@ -7,6 +7,10 @@ local SCRIPT_NAME = "get_views.py"
 local CACHE_NAME = "DjangoViews"
 local NAMESPACE = vim.api.nvim_create_namespace("DjangoViewAnnotations")
 
+--- Canonical order for the methods in a hint
+local METHOD_ORDER = { GET = 1, POST = 2, PUT = 3, PATCH = 4, DELETE = 5, HEAD = 6, OPTIONS = 7 }
+local UNKNOWN_METHOD_RANK = 8
+
 function M.setup()
 	local augroup = vim.api.nvim_create_augroup("DjangoViewAnnotations", { clear = true })
 
@@ -354,10 +358,13 @@ function M.__render_method_annotations(bufnr, method_annotations)
 	for _, line_number in ipairs(line_numbers) do
 		local items = method_annotations[line_number]
 		table.sort(items, function(left, right)
-			if left.method == right.method then
+			local left_rank = METHOD_ORDER[left.method] or UNKNOWN_METHOD_RANK
+			local right_rank = METHOD_ORDER[right.method] or UNKNOWN_METHOD_RANK
+
+			if left_rank == right_rank then
 				return left.pattern < right.pattern
 			end
-			return left.method < right.method
+			return left_rank < right_rank
 		end)
 
 		if line_number >= 1 and line_number <= line_count then
