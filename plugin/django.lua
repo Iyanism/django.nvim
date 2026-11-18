@@ -27,6 +27,10 @@ vim.api.nvim_create_user_command("DjangoTemplatesRefresh", function()
 	require("django.templates").refresh()
 end, {})
 
+vim.api.nvim_create_user_command("DjangoUrlsRefresh", function()
+	require("django.urls").refresh()
+end, {})
+
 vim.api.nvim_create_user_command("DjangoTemplate", function(opts)
 	local result = require("django.templates.navigate").goto_template({ name = opts.args })
 	if result == false then

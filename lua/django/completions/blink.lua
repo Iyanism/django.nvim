@@ -6,6 +6,9 @@ local completion_builder = require("django.completions.core.completion_builder")
 local template_context = require("django.templates.context")
 local template_completion = require("django.templates.completion")
 local TemplateData = require("django.templates.data")
+local url_context = require("django.urls.context")
+local url_completion = require("django.urls.completion")
+local UrlData = require("django.urls.data")
 
 local Source = {}
 
@@ -46,14 +49,16 @@ function Source:enabled()
 	end
 
 	local templates = config.current.templates or {}
-	return templates.enabled ~= false and template_context.TEMPLATE_FILETYPES[filetype] == true
+	local urls = config.current.urls or {}
+	return template_context.TEMPLATE_FILETYPES[filetype] == true
+		and (templates.enabled ~= false or urls.enabled ~= false)
 end
 
---- Trigger the source when a dot, quote or path separator is typed so
---- manager attributes, Meta options, template paths and nested template
---- directories are offered without a manual request
+--- Trigger the source when a dot, quote, path separator or URL namespace
+--- separator is typed so manager attributes, Meta options, template paths and
+--- namespaced URL names are offered without a manual request
 function Source.get_trigger_characters()
-	return { ".", '"', "'", "/" }
+	return { ".", '"', "'", "/", ":" }
 end
 
 function Source:get_completions(ctx, resolve)
@@ -62,21 +67,45 @@ function Source:get_completions(ctx, resolve)
 		local col = ctx.cursor[2]
 		local filetype = vim.bo[ctx.bufnr].filetype
 
-		local template = template_context.detect(ctx.bufnr, row, col, filetype)
-		if template then
-			local items = Source.__template_items(template, row, col)
+		local templates = config.current.templates or {}
+		local urls = config.current.urls or {}
 
-			if #items == 0 then
-				resolve()
+		if templates.enabled ~= false then
+			local template = template_context.detect(ctx.bufnr, row, col, filetype)
+			if template then
+				local items = Source.__template_items(template, row, col)
+
+				if #items == 0 then
+					resolve()
+					return
+				end
+
+				resolve({
+					items = items,
+					is_incomplete_forward = true,
+					is_incomplete_backward = false,
+				})
 				return
 			end
+		end
 
-			resolve({
-				items = items,
-				is_incomplete_forward = true,
-				is_incomplete_backward = false,
-			})
-			return
+		if urls.enabled ~= false then
+			local url = url_context.detect(ctx.bufnr, row, col, filetype)
+			if url then
+				local items = Source.__url_items(url, row, col)
+
+				if #items == 0 then
+					resolve()
+					return
+				end
+
+				resolve({
+					items = items,
+					is_incomplete_forward = true,
+					is_incomplete_backward = false,
+				})
+				return
+			end
 		end
 
 		local parsed = context_parser.parse(ctx.bufnr, row, col)
@@ -123,6 +152,27 @@ function Source.__template_items(detected, row, col)
 	local templates = config.current.templates or {}
 	return template_completion.build(detected.prefix, data, {
 		include_third_party = templates.include_third_party,
+		row = row,
+		content_start = detected.content_start,
+		content_end = detected.content_end,
+		col = col,
+	})
+end
+
+--- Build URL completion items for a detected string context
+--- @param detected table
+--- @param row number
+--- @param col number
+--- @return table[]
+function Source.__url_items(detected, row, col)
+	local data = UrlData.get_instance()
+	if not data then
+		return {}
+	end
+
+	local urls = config.current.urls or {}
+	return url_completion.build(detected.prefix, data, {
+		include_third_party = urls.include_third_party,
 		row = row,
 		content_start = detected.content_start,
 		content_end = detected.content_end,

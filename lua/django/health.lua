@@ -15,7 +15,7 @@ local config = require("django.config")
 M.PROBE_TIMEOUT = 10000
 
 --- Cache names inspected by the doctor
-M.CACHE_NAMES = { "DjangoViews", "DjangoModels", "completions_v2", "DjangoTemplates" }
+M.CACHE_NAMES = { "DjangoViews", "DjangoModels", "completions_v2", "DjangoTemplates", "DjangoUrls" }
 
 --- Display order for report items
 M.ORDER = {
@@ -36,7 +36,9 @@ M.ORDER = {
 	"cache:DjangoModels",
 	"cache:completions_v2",
 	"cache:DjangoTemplates",
+	"cache:DjangoUrls",
 	"templates",
+	"urls",
 	"completion_ready",
 }
 
@@ -136,6 +138,7 @@ function M.inspect()
 	end
 
 	table.insert(items, M.__templates_item())
+	table.insert(items, M.__urls_item())
 
 	local has_cache = vim.fn.filereadable(cache.path("completions_v2", root)) == 1
 	if not root then
@@ -547,6 +550,41 @@ function M.__templates_item()
 			#data.templates,
 			#data:in_project(),
 			#data.dirs
+		),
+	}
+end
+
+--- Report URL name index readiness
+--- @return DjangoHealthItem
+function M.__urls_item()
+	local urls = config.current.urls or {}
+
+	if urls.enabled == false then
+		return {
+			name = "urls",
+			status = "info",
+			message = "URL completions disabled",
+		}
+	end
+
+	local data = require("django.urls.data").peek()
+	if not data then
+		return {
+			name = "urls",
+			status = "warn",
+			message = "URL names are not cached yet",
+			hint = "run :DjangoUrlsRefresh",
+		}
+	end
+
+	return {
+		name = "urls",
+		status = "ok",
+		message = string.format(
+			"%d URL name(s) (%d in project) in %d namespace(s)",
+			#data.urls,
+			#data:in_project(),
+			#data.namespaces
 		),
 	}
 end

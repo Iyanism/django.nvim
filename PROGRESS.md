@@ -4,9 +4,9 @@
 - **WP-4A.3 — URL Pattern Introspection & `reverse()` / `{% url %}` Intelligence** (3 commits)
   - Commit 1 (done): `scan_urls` namespaces/qualified names/params/kind/urlconf in
     `scripts/get_views.py`; new `scripts/get_urls.py` (`DjangoUrls` index); pytest contract.
-  - Commit 2 (in progress): shared detector rules + `lua/django/urls/{data,context,completion,init}.lua`,
+  - Commit 2 (done): shared detector rules + `lua/django/urls/{data,context,completion,init}.lua`,
     blink dispatch, `urls` config, health item, `:DjangoUrlsRefresh`.
-  - Commit 3: `urls/navigate.lua`, `gd` URL fallback, `:DjangoUrl`, `<leader>Dju`,
+  - Commit 3 (in progress): `urls/navigate.lua`, `gd` URL fallback, `:DjangoUrl`, `<leader>Dju`,
     `<Plug>(django-goto-url)`.
   - Decisions: navigation defaults to the view (`urls.goto_target = "view"`, `"pattern"`
     jumps to the `path()` line); third-party URL names hidden unless
@@ -50,14 +50,14 @@
   - Multi-line Python calls resolve here even though completion still requires a single line.
 - [ ] WP-4A.3 — URL Pattern Introspection & `reverse()` / `{% url %}` Intelligence
   - [x] Commit 1: `scan_urls` namespace/`qualified_name`/`params`/`kind`/`urlconf`, `scripts/get_urls.py` (`schema_version`, sorted `names`, `by_name`, AST `url_file`/`url_line`), picker search text, pytest contract
-  - [ ] Commit 2: URL completions (shared scanner rules, `urls/{data,context,completion,init}.lua`, blink, config, health, `:DjangoUrlsRefresh`)
+  - [x] Commit 2: URL completions (shared scanner rules, `urls/{data,context,completion,init}.lua`, blink, config, health, `:DjangoUrlsRefresh`)
   - [ ] Commit 3: URL navigation (`urls/navigate.lua`, `gd` fallback, `:DjangoUrl`, `<leader>Dju`)
 - [ ] WP-4A.4 — View Route Virtual Annotations
 
 ---
 
 ## Test Gate Status
-- **Lua Unit Suite:** 264 passed, 0 failed, 0 skipped (`nvim --headless --noplugin -u NONE -l tests/run.lua`)
+- **Lua Unit Suite:** 306 passed, 0 failed, 0 skipped (`nvim --headless --noplugin -u NONE -l tests/run.lua`)
 - **Python Contract Suite:** 11 passed (`uv run pytest -q`)
 
 ---

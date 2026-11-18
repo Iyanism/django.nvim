@@ -35,6 +35,23 @@ local TEMPLATE_KEYWORDS = {
 	template_name_list = true,
 }
 
+--- Assignment targets that hold a template name
+local TEMPLATE_ASSIGNMENTS = { "template_name$" }
+
+--- Tags whose first quoted argument names a template
+local TEMPLATE_TAGS = { extends = true, include = true }
+
+--- Detection rules for Django template paths.
+---
+--- Other features (URL names) pass their own rules to the same scanner, so
+--- the string/tag handling lives in one place.
+M.TEMPLATE_RULES = {
+	calls = CALL_SITES,
+	keywords = TEMPLATE_KEYWORDS,
+	assignments = TEMPLATE_ASSIGNMENTS,
+	tags = TEMPLATE_TAGS,
+}
+
 local PAIRS = {
 	["("] = ")",
 	["["] = "]",
@@ -46,16 +63,18 @@ local PAIRS = {
 --- @param row number 0-indexed line
 --- @param col number 0-indexed column
 --- @param filetype string|nil Defaults to the buffer filetype
+--- @param rules table|nil Defaults to M.TEMPLATE_RULES
 --- @return table|nil
-function M.detect(bufnr, row, col, filetype)
+function M.detect(bufnr, row, col, filetype, rules)
 	filetype = filetype or vim.bo[bufnr].filetype
+	rules = rules or M.TEMPLATE_RULES
 
 	if filetype == "python" then
-		return M.python(bufnr, row, col)
+		return M.python(bufnr, row, col, rules)
 	end
 
 	if M.TEMPLATE_FILETYPES[filetype] then
-		return M.template(bufnr, row, col)
+		return M.template(bufnr, row, col, rules)
 	end
 
 	return nil
@@ -65,8 +84,10 @@ end
 --- @param bufnr number
 --- @param row number
 --- @param col number
+--- @param rules table|nil
 --- @return table|nil
-function M.python(bufnr, row, col)
+function M.python(bufnr, row, col, rules)
+	rules = rules or M.TEMPLATE_RULES
 	local line = ts.__line(bufnr, row)
 	local before = line:sub(1, col)
 	local state = M.__scan(before)
@@ -95,7 +116,7 @@ function M.python(bufnr, row, col)
 		return nil
 	end
 
-	local call = M.__python_site(string_node, snippet)
+	local call = M.__python_site(string_node, snippet, rules)
 	if not call then
 		return nil
 	end
@@ -112,12 +133,14 @@ function M.python(bufnr, row, col)
 	}
 end
 
---- Detect a template name inside `{% extends %}` or `{% include %}`
+--- Detect a template name inside a tag such as `{% extends %}` or `{% url %}`
 --- @param bufnr number
 --- @param row number
 --- @param col number
+--- @param rules table|nil
 --- @return table|nil
-function M.template(bufnr, row, col)
+function M.template(bufnr, row, col, rules)
+	rules = rules or M.TEMPLATE_RULES
 	local line = ts.__line(bufnr, row)
 	local before = line:sub(1, col)
 
@@ -143,7 +166,7 @@ function M.template(bufnr, row, col)
 
 	local head = before:sub(tag_start + 2):match("^%-?%s*[%a_]+")
 	local tag = head and head:match("[%a_]+$")
-	if tag ~= "extends" and tag ~= "include" then
+	if not tag or not rules.tags[tag] then
 		return nil
 	end
 
@@ -191,16 +214,18 @@ end
 --- @param row number 0-indexed line
 --- @param col number 0-indexed column
 --- @param filetype string|nil Defaults to the buffer filetype
+--- @param rules table|nil Defaults to M.TEMPLATE_RULES
 --- @return DjangoTemplateString|nil
-function M.string_at(bufnr, row, col, filetype)
+function M.string_at(bufnr, row, col, filetype, rules)
 	filetype = filetype or vim.bo[bufnr].filetype
+	rules = rules or M.TEMPLATE_RULES
 
 	if filetype == "python" then
-		return M.__string_at_python(bufnr, row, col)
+		return M.__string_at_python(bufnr, row, col, rules)
 	end
 
 	if M.TEMPLATE_FILETYPES[filetype] then
-		return M.__string_at_template(bufnr, row, col)
+		return M.__string_at_template(bufnr, row, col, rules)
 	end
 
 	return nil
@@ -210,8 +235,9 @@ end
 --- @param bufnr number
 --- @param row number
 --- @param col number
+--- @param rules table|nil
 --- @return DjangoTemplateString|nil
-function M.__string_at_python(bufnr, row, col)
+function M.__string_at_python(bufnr, row, col, rules)
 	local root = ts.__root(bufnr)
 	if not root then
 		return nil
@@ -249,7 +275,7 @@ function M.__string_at_python(bufnr, row, col)
 		return nil
 	end
 
-	local call = M.__python_site(string_node, bufnr)
+	local call = M.__python_site(string_node, bufnr, rules)
 	if not call then
 		return nil
 	end
@@ -275,12 +301,14 @@ function M.__string_at_python(bufnr, row, col)
 	}
 end
 
---- Find the complete template literal inside `{% extends %}` or `{% include %}`
+--- Find the complete template literal inside a tag such as `{% extends %}` or `{% url %}`
 --- @param bufnr number
 --- @param row number
 --- @param col number
+--- @param rules table|nil
 --- @return DjangoTemplateString|nil
-function M.__string_at_template(bufnr, row, col)
+function M.__string_at_template(bufnr, row, col, rules)
+	rules = rules or M.TEMPLATE_RULES
 	local line = ts.__line(bufnr, row)
 	local search = 1
 
@@ -300,7 +328,7 @@ function M.__string_at_template(bufnr, row, col)
 			local head_end = select(2, body:find("^%-?%s*[%a_]+"))
 			local tag = head_end and body:sub(1, head_end):match("[%a_]+$")
 
-			if tag == "extends" or tag == "include" then
+			if tag and rules.tags[tag] then
 				local literal = M.__tag_literal(line, body_start + head_end, tag_end - 1)
 				if literal and col >= literal.quote_start and col <= literal.quote_end then
 					return {
@@ -376,8 +404,10 @@ end
 --- Resolve which Python call site owns a string node
 --- @param string_node TSNode
 --- @param source string
+--- @param rules table|nil
 --- @return string|nil
-function M.__python_site(string_node, source)
+function M.__python_site(string_node, source, rules)
+	rules = rules or M.TEMPLATE_RULES
 	local parent = string_node:parent()
 	if not parent then
 		return nil
@@ -388,7 +418,7 @@ function M.__python_site(string_node, source)
 	if parent_type == "keyword_argument" then
 		local name_node = parent:field("name")[1]
 		local name = name_node and M.__text(name_node, source) or nil
-		if name and TEMPLATE_KEYWORDS[name] then
+		if name and rules.keywords[name] then
 			return name
 		end
 		return nil
@@ -397,7 +427,7 @@ function M.__python_site(string_node, source)
 	if parent_type == "assignment" then
 		local left = parent:field("left")[1]
 		local name = left and M.__text(left, source) or nil
-		if name and name:match("^[%w_%.]+$") and name:match("template_name$") then
+		if name and name:match("^[%w_%.]+$") and M.__matches_assignment(name, rules.assignments) then
 			return name
 		end
 		return nil
@@ -420,7 +450,7 @@ function M.__python_site(string_node, source)
 	local function_node = call:field("function")[1]
 	local function_text = function_node and M.__text(function_node, source) or ""
 	local call_name = function_text:match("([%w_]+)%s*$")
-	local site = call_name and CALL_SITES[call_name]
+	local site = call_name and rules.calls[call_name]
 	if not site then
 		return nil
 	end
@@ -432,6 +462,20 @@ function M.__python_site(string_node, source)
 	end
 
 	return nil
+end
+
+--- Whether an assignment target matches one of the rule patterns
+--- @param name string
+--- @param patterns string[]|nil
+--- @return boolean
+function M.__matches_assignment(name, patterns)
+	for _, pattern in ipairs(patterns or {}) do
+		if name:match(pattern) then
+			return true
+		end
+	end
+
+	return false
 end
 
 --- Position of a node inside an argument list (1-based)

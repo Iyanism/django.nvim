@@ -54,6 +54,7 @@ helpers.describe("health", function()
 				helpers.ok(by_name["cache:" .. cache_name] ~= nil, "missing cache item " .. cache_name)
 			end
 			helpers.ok(by_name.templates ~= nil, "missing the templates item")
+			helpers.ok(by_name.urls ~= nil, "missing the urls item")
 		end)
 	end)
 
@@ -91,6 +92,56 @@ helpers.describe("health", function()
 		helpers.contains(item.message, "2 template(s)")
 		helpers.contains(item.message, "1 in project")
 		helpers.contains(item.message, "1 dir(s)")
+	end)
+
+	helpers.it("__urls_item reports the disabled state", function()
+		config.setup({ urls = { enabled = false } })
+
+		local item = health.__urls_item()
+
+		config.setup({})
+
+		helpers.eq("info", item.status)
+		helpers.contains(item.message, "disabled")
+	end)
+
+	helpers.it("__urls_item counts cached URL names", function()
+		local UrlData = require("django.urls.data")
+		local original = UrlData.peek
+		UrlData.peek = function()
+			return UrlData.new({
+				schema_version = 1,
+				urls = {
+					{ name = "blog:post_list", namespace = "blog", in_project = true },
+					{ name = "admin:index", namespace = "admin", in_project = false },
+				},
+				by_name = {},
+				names = {},
+				namespaces = { "admin", "blog" },
+			})
+		end
+
+		local item = health.__urls_item()
+		UrlData.peek = original
+
+		helpers.eq("ok", item.status)
+		helpers.contains(item.message, "2 URL name(s)")
+		helpers.contains(item.message, "1 in project")
+		helpers.contains(item.message, "2 namespace(s)")
+	end)
+
+	helpers.it("__urls_item asks for a refresh when nothing is cached", function()
+		local UrlData = require("django.urls.data")
+		local original = UrlData.peek
+		UrlData.peek = function()
+			return nil
+		end
+
+		local item = health.__urls_item()
+		UrlData.peek = original
+
+		helpers.eq("warn", item.status)
+		helpers.contains(item.hint, ":DjangoUrlsRefresh")
 	end)
 
 	helpers.it("render() emits one line per item and includes hints", function()

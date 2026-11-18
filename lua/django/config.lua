@@ -36,6 +36,15 @@ M.default = {
 			file_watch_patterns = { "**/templates/**", "**/settings.py" },
 		},
 	},
+	urls = {
+		enabled = true, -- complete URL names in Python and Django templates
+		include_third_party = false, -- also offer admin/auth/DRF URL names
+		goto_definition = true, -- map gd in template buffers when gd is free
+		goto_target = "view", -- "view" jumps to the view, "pattern" to the path() line
+		auto_refresh = {
+			file_watch_patterns = { "**/urls.py" },
+		},
+	},
 	shell = {
 		command = "shell", -- "shell", "shell_plus", "shell_plus --ipython", etc.
 		position = "right", -- "bottom", "top", "left", "right", "float"
