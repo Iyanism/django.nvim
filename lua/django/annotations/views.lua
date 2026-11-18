@@ -67,17 +67,18 @@ function M.render(bufnr)
 	end
 
 	local file_path = M.__normalize_path(vim.api.nvim_buf_get_name(bufnr))
-	local class_lines = M.__find_class_lines(bufnr)
-	if vim.tbl_isempty(class_lines) then
+	local definitions = M.__find_definitions(bufnr)
+	if vim.tbl_isempty(definitions.classes) and vim.tbl_isempty(definitions.functions) then
 		M.clear(bufnr)
 		return
 	end
 
-	local class_annotations, method_annotations = M.__collect_annotations(data, file_path, class_lines)
+	local annotations = M.__collect_annotations(data, file_path, definitions)
 
 	M.clear(bufnr)
-	M.__render_class_annotations(bufnr, class_annotations)
-	M.__render_method_annotations(bufnr, method_annotations)
+	M.__render_pattern_annotations(bufnr, annotations.classes)
+	M.__render_pattern_annotations(bufnr, annotations.functions)
+	M.__render_method_annotations(bufnr, annotations.methods)
 end
 
 function M.__should_render(bufnr)
@@ -105,76 +106,123 @@ function M.__normalize_path(path)
 	return vim.fs.normalize(vim.fn.fnamemodify(path, ":p"))
 end
 
-function M.__find_class_lines(bufnr)
-	local class_lines = {}
+--- Map the classes and functions defined in a buffer to their line numbers
+--- @param bufnr number
+--- @return table { classes = table<string, number>, functions = table<string, number> }
+function M.__find_definitions(bufnr)
+	local definitions = { classes = {}, functions = {} }
 	local lines = vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)
 
 	for line_number, line in ipairs(lines) do
 		local class_name = line:match("^%s*class%s+([%a_][%w_]*)%s*[%(:]")
 		if class_name then
-			class_lines[class_name] = line_number
-		end
-	end
-
-	return class_lines
-end
-
-function M.__collect_annotations(data, file_path, class_lines)
-	local class_patterns = {}
-	local method_annotations = {}
-	local seen_method_keys = {}
-
-	for _, item in ipairs(data) do
-		if M.__is_class_view_item(item, file_path, class_lines) then
-			local class_name = item.view_name
-			local class_line = class_lines[class_name]
-			local pattern = M.__normalize_pattern(item.pattern)
-
-			if pattern then
-				class_patterns[class_name] = class_patterns[class_name] or {}
-				class_patterns[class_name][pattern] = true
-
-				if item.method and item.line and item.line > 0 and item.line ~= class_line then
-					local method_line = item.line
-					local key = string.upper(item.method) .. "|" .. pattern
-
-					method_annotations[method_line] = method_annotations[method_line] or {}
-					seen_method_keys[method_line] = seen_method_keys[method_line] or {}
-
-					if not seen_method_keys[method_line][key] then
-						seen_method_keys[method_line][key] = true
-						table.insert(method_annotations[method_line], {
-							method = string.upper(item.method),
-							pattern = pattern,
-						})
-					end
-				end
+			definitions.classes[class_name] = line_number
+		else
+			local function_name = line:match("^%s*def%s+([%a_][%w_]*)%s*%(")
+			if function_name then
+				definitions.functions[function_name] = line_number
 			end
 		end
 	end
 
-	local class_annotations = {}
-	for class_name, patterns in pairs(class_patterns) do
-		local class_line = class_lines[class_name]
-		local root_pattern = M.__pick_root_pattern(vim.tbl_keys(patterns))
-		if class_line and root_pattern then
-			class_annotations[class_line] = root_pattern
+	return definitions
+end
+
+--- Collect the annotations for the definitions that live in this buffer
+--- @param data table[] DjangoViews endpoints
+--- @param file_path string Normalized buffer path
+--- @param definitions table
+--- @return table { classes = table, functions = table, methods = table }
+function M.__collect_annotations(data, file_path, definitions)
+	local class_patterns = {}
+	local function_patterns = {}
+	local method_annotations = {}
+	local seen_methods = {}
+	local path_cache = {}
+
+	for _, item in ipairs(data) do
+		local view_name = item.view_name
+		local pattern = M.__normalize_pattern(item.pattern)
+		local class_line = view_name and definitions.classes[view_name] or nil
+		local function_line = view_name and definitions.functions[view_name] or nil
+
+		if pattern and (class_line or function_line) and M.__item_path(item, path_cache) == file_path then
+			if class_line then
+				class_patterns[view_name] = class_patterns[view_name] or {}
+				class_patterns[view_name][pattern] = true
+
+				if item.method and item.line and item.line > 0 and item.line ~= class_line then
+					M.__add_method_annotation(method_annotations, seen_methods, item.line, item.method, pattern)
+				end
+			elseif item.method and item.method ~= "" then
+				M.__add_method_annotation(method_annotations, seen_methods, function_line, item.method, pattern)
+			else
+				function_patterns[view_name] = function_patterns[view_name] or {}
+				function_patterns[view_name][pattern] = true
+			end
 		end
 	end
 
-	return class_annotations, method_annotations
+	return {
+		classes = M.__build_pattern_annotations(class_patterns, definitions.classes),
+		functions = M.__build_pattern_annotations(function_patterns, definitions.functions),
+		methods = method_annotations,
+	}
 end
 
-function M.__is_class_view_item(item, file_path, class_lines)
-	if not item or not item.file or not item.view_name then
-		return false
+--- Collapse the patterns of every definition into a root pattern and a count
+--- @param patterns_by_name table<string, table<string, boolean>>
+--- @param lines_by_name table<string, number>
+--- @return table<number, table>
+function M.__build_pattern_annotations(patterns_by_name, lines_by_name)
+	local annotations = {}
+
+	for name, patterns in pairs(patterns_by_name) do
+		local line_number = lines_by_name[name]
+		local list = vim.tbl_keys(patterns)
+		local root = M.__pick_root_pattern(list)
+
+		if line_number and root then
+			annotations[line_number] = { root = root, count = #list }
+		end
 	end
 
-	if not class_lines[item.view_name] then
-		return false
+	return annotations
+end
+
+--- Register a method hint once per line, method and pattern
+--- @param annotations table<number, table[]>
+--- @param seen table<number, table<string, boolean>>
+--- @param line_number number
+--- @param method string
+--- @param pattern string
+function M.__add_method_annotation(annotations, seen, line_number, method, pattern)
+	local method_name = string.upper(method)
+	local key = method_name .. "|" .. pattern
+
+	annotations[line_number] = annotations[line_number] or {}
+	seen[line_number] = seen[line_number] or {}
+
+	if not seen[line_number][key] then
+		seen[line_number][key] = true
+		table.insert(annotations[line_number], { method = method_name, pattern = pattern })
+	end
+end
+
+--- Normalize an endpoint file once per render
+--- @param item table
+--- @param cache table<string, string>
+--- @return string|nil
+function M.__item_path(item, cache)
+	if not item.file then
+		return nil
 	end
 
-	return M.__normalize_path(item.file) == file_path
+	if cache[item.file] == nil then
+		cache[item.file] = M.__normalize_path(item.file)
+	end
+
+	return cache[item.file]
 end
 
 function M.__normalize_pattern(pattern)
@@ -264,16 +312,22 @@ function M.__build_root_pattern(common_segments, patterns)
 	return patterns[1]
 end
 
-function M.__render_class_annotations(bufnr, class_annotations)
+--- Render the root pattern of classes and functions below their definition
+--- @param bufnr number
+--- @param annotations table<number, table>
+function M.__render_pattern_annotations(bufnr, annotations)
 	local line_count = vim.api.nvim_buf_line_count(bufnr)
+	local line_numbers = vim.tbl_keys(annotations)
+	table.sort(line_numbers)
 
-	for line_number, pattern in pairs(class_annotations) do
+	for _, line_number in ipairs(line_numbers) do
 		if line_number >= 1 and line_number <= line_count then
+			local annotation_line = M.__find_signature_end_line(bufnr, line_number)
 			local indent = M.__get_line_indent(bufnr, line_number)
-			vim.api.nvim_buf_set_extmark(bufnr, NAMESPACE, line_number - 1, 0, {
+			vim.api.nvim_buf_set_extmark(bufnr, NAMESPACE, annotation_line - 1, 0, {
 				virt_lines = {
 					{
-						{ indent .. "# " .. pattern, "Comment" },
+						{ indent .. "# " .. M.__pattern_text(annotations[line_number]), "Comment" },
 					},
 				},
 			})
@@ -281,10 +335,24 @@ function M.__render_class_annotations(bufnr, class_annotations)
 	end
 end
 
+--- Hint text for a definition: the root pattern plus its route count
+--- @param annotation table { root = string, count = number }
+--- @return string
+function M.__pattern_text(annotation)
+	if annotation.count and annotation.count > 1 then
+		return string.format("%s (%d routes)", annotation.root, annotation.count)
+	end
+
+	return annotation.root
+end
+
 function M.__render_method_annotations(bufnr, method_annotations)
 	local line_count = vim.api.nvim_buf_line_count(bufnr)
+	local line_numbers = vim.tbl_keys(method_annotations)
+	table.sort(line_numbers)
 
-	for line_number, items in pairs(method_annotations) do
+	for _, line_number in ipairs(line_numbers) do
+		local items = method_annotations[line_number]
 		table.sort(items, function(left, right)
 			if left.method == right.method then
 				return left.pattern < right.pattern
@@ -293,7 +361,7 @@ function M.__render_method_annotations(bufnr, method_annotations)
 		end)
 
 		if line_number >= 1 and line_number <= line_count then
-			local annotation_line = M.__find_function_definition_end_line(bufnr, line_number)
+			local annotation_line = M.__find_signature_end_line(bufnr, line_number)
 			local indent = M.__get_line_indent(bufnr, line_number)
 			vim.api.nvim_buf_set_extmark(bufnr, NAMESPACE, annotation_line - 1, 0, {
 				virt_lines = {
@@ -304,7 +372,13 @@ function M.__render_method_annotations(bufnr, method_annotations)
 	end
 end
 
-function M.__find_function_definition_end_line(bufnr, line_number)
+--- Find the line that ends a class or function signature
+--- Decorated definitions are reported at their decorator line, and signatures
+--- may span several lines, so the hint goes below the first line ending in `:`.
+--- @param bufnr number
+--- @param line_number number
+--- @return number
+function M.__find_signature_end_line(bufnr, line_number)
 	local line_count = vim.api.nvim_buf_line_count(bufnr)
 	if line_number < 1 or line_number > line_count then
 		return line_number
@@ -313,7 +387,9 @@ function M.__find_function_definition_end_line(bufnr, line_number)
 	local lines = vim.api.nvim_buf_get_lines(bufnr, line_number - 1, line_count, false)
 
 	for offset, line_text in ipairs(lines) do
-		if line_text:match(":%s*(#.*)?$") then
+		-- Lua patterns cannot make a capture optional, so check the comment
+		-- variant separately instead of `:%s*(#.*)?$`.
+		if line_text:find(":%s*$") or line_text:find(":%s*#") then
 			return line_number + offset - 1
 		end
 	end

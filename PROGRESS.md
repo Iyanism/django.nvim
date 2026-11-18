@@ -1,10 +1,19 @@
 # django.nvim — Project Progress & Handoff State
 
 ## Active In-Flight
-- None. WP-4A.3 is complete and committed.
-- **Next target:** WP-4A.4 — View Route Virtual Annotations
-  - Annotate view functions/classes with the URL patterns that resolve to them.
-  - Reuse `DjangoViews` / `DjangoUrls` data; no new resolver walk.
+- **WP-4A.4 — View Route Virtual Annotations** (3 commits)
+  - Commit 1 (done): annotate function-based views; one definition map for
+    classes and functions, decorator line → `def` resolution, shared routes collapse
+    to `root pattern (N routes)`; new `tests/unit/annotations_spec.lua`.
+    Also fixed the signature-end detector (`string.match` with an optional capture
+    never matched, and Lua patterns cannot quantify a group).
+  - Commit 2 (in progress): recover DRF `@api_view` endpoints from
+    `inspect.getclosurevars(handler).nonlocals["func"]`; drop `<locals>` decorator
+    wrappers so `stats_bad` stops resolving to `wrapper`.
+  - Commit 3: `annotations.views.{enabled,show_names}`, reverse names in hints,
+    `:DjangoViewHints`, health item.
+  - Decisions: `DjangoViews` stays the only data source (`qualified_name` from 4A.3);
+    shared views render `# /blog/ (8 routes)`; names are opt-in.
 
 ### WP-4A.3 delivered
 - Commit 1: `scan_urls` tracks resolver namespaces and the owning urlconf module; endpoints
@@ -62,11 +71,14 @@
   - [x] Commit 2: URL completions (shared scanner rules, `urls/{data,context,completion,init}.lua`, blink, config, health, `:DjangoUrlsRefresh`)
   - [x] Commit 3: URL navigation (`urls/navigate.lua`, `gd` fallback, `:DjangoUrl`, `<leader>Dju`, `<Plug>(django-goto-url)`)
 - [ ] WP-4A.4 — View Route Virtual Annotations
+  - [x] Commit 1: function-view hints (shared definition map, decorator/def resolution, root pattern + route count, `tests/unit/annotations_spec.lua`)
+  - [ ] Commit 2: DRF `@api_view` recovery + `<locals>` wrapper filter
+  - [ ] Commit 3: `annotations.views.{enabled,show_names}`, reverse names, `:DjangoViewHints`, health item
 
 ---
 
 ## Test Gate Status
-- **Lua Unit Suite:** 327 passed, 0 failed, 0 skipped (`nvim --headless --noplugin -u NONE -l tests/run.lua`)
+- **Lua Unit Suite:** 336 passed, 0 failed, 0 skipped (`nvim --headless --noplugin -u NONE -l tests/run.lua`)
 - **Python Contract Suite:** 11 passed (`uv run pytest -q`)
 
 ---
