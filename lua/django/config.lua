@@ -31,6 +31,7 @@ M.default = {
 	templates = {
 		enabled = true, -- complete template paths in Python and Django templates
 		include_third_party = false, -- also offer templates from installed apps (site-packages)
+		goto_definition = true, -- map gd in template buffers when gd is free
 		auto_refresh = {
 			file_watch_patterns = { "**/templates/**", "**/settings.py" },
 		},

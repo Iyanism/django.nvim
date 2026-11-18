@@ -30,6 +30,7 @@ helpers.describe("smoke", function()
 			"DjangoShell",
 			"DjangoRefreshAll",
 			"DjangoTemplatesRefresh",
+			"DjangoTemplate",
 			"DjangoClearAllCache",
 			"DjangoDoctor",
 			"DjangoManage",

@@ -27,6 +27,13 @@ vim.api.nvim_create_user_command("DjangoTemplatesRefresh", function()
 	require("django.templates").refresh()
 end, {})
 
+vim.api.nvim_create_user_command("DjangoTemplate", function(opts)
+	local result = require("django.templates.navigate").goto_template({ name = opts.args })
+	if result == false then
+		vim.notify("No template literal under the cursor", vim.log.levels.WARN)
+	end
+end, { nargs = "?", desc = "Open the Django template under the cursor or by name" })
+
 vim.api.nvim_create_user_command("DjangoRefreshAll", function()
 	require("django").refresh_all()
 end, {})
@@ -123,7 +130,20 @@ local keymaps = {
 		desc = "Django Shell: Send Selection",
 		icon = "",
 	},
+	{
+		key = "<leader>Djt",
+		mode = "n",
+		action = function()
+			require("django.templates.navigate").goto_template()
+		end,
+		desc = "Django Template",
+		icon = "󰈙",
+	},
 }
+
+vim.keymap.set("n", "<Plug>(django-goto-template)", function()
+	require("django.templates.navigate").goto_template()
+end, { desc = "Django: go to template" })
 
 for _, map in ipairs(keymaps) do
 	vim.keymap.set(map.mode or "n", map.key, map.action, { desc = map.desc })

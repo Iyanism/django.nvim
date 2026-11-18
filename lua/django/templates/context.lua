@@ -301,7 +301,7 @@ function M.__string_at_template(bufnr, row, col)
 			local tag = head_end and body:sub(1, head_end):match("[%a_]+$")
 
 			if tag == "extends" or tag == "include" then
-				local literal = M.__tag_literal(line, body_start + head_end)
+				local literal = M.__tag_literal(line, body_start + head_end, tag_end - 1)
 				if literal and col >= literal.quote_start and col <= literal.quote_end then
 					return {
 						kind = "template",
@@ -321,16 +321,17 @@ end
 --- Read the first quoted argument of a template tag
 --- @param line string
 --- @param from number 1-based index to start searching
+--- @param limit number|nil 1-based index the literal must end before
 --- @return table|nil { value, start_col, end_col, quote_start, quote_end }
-function M.__tag_literal(line, from)
+function M.__tag_literal(line, from, limit)
 	local quote_pos = line:find("[\"']", from)
-	if not quote_pos then
+	if not quote_pos or (limit and quote_pos > limit) then
 		return nil
 	end
 
 	local quote = line:sub(quote_pos, quote_pos)
 	local close = M.__find_close(line, quote_pos + 1, quote, false)
-	if not close then
+	if not close or (limit and close > limit) then
 		return nil
 	end
 

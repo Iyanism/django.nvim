@@ -275,6 +275,10 @@ helpers.describe("template_context.string_at", function()
 		helpers.eq("blog/post_list.html", literal.name)
 	end)
 
+	helpers.it("does not read a quoted argument outside the tag", function()
+		helpers.eq(nil, string_at({ '{% include variable %} "blog/post_list.html"' }, 0, 26, "htmldjango"))
+	end)
+
 	helpers.it("only scans known filetypes", function()
 		helpers.eq(nil, string_at({ '{% include "base.html" %}' }, 0, 14, "text"))
 	end)
