@@ -71,7 +71,28 @@ def get_action_line_numbers(view_class):
     return action_lines
 
 
-def handle_viewset(url_pattern, full_pattern, view_class, callback):
+def build_qualified_name(namespace, name):
+    """Reverse name including its namespace, e.g. ``blog:post_detail``."""
+    if not name:
+        return ""
+    return f"{namespace}:{name}" if namespace else name
+
+
+def build_endpoint_base(url_pattern, full_pattern, namespace, urlconf, kind):
+    """Fields shared by every endpoint of a URL pattern."""
+    name = url_pattern.name or ""
+    return {
+        "pattern": full_pattern,
+        "name": name,
+        "namespace": namespace,
+        "qualified_name": build_qualified_name(namespace, name),
+        "params": list(url_pattern.pattern.converters.keys()),
+        "kind": kind,
+        "urlconf": urlconf or "",
+    }
+
+
+def handle_viewset(base, view_class, callback):
     endpoints = []
 
     file_path, class_line = get_source_location(view_class)
@@ -86,8 +107,7 @@ def handle_viewset(url_pattern, full_pattern, view_class, callback):
 
         endpoints.append(
             {
-                "pattern": full_pattern,
-                "name": url_pattern.name or "",
+                **base,
                 "view": f"{view_class.__module__}.{view_class.__name__}",
                 "view_name": view_class.__name__,
                 "view_display": f"{view_class.__name__}.{action_name}",
@@ -102,7 +122,7 @@ def handle_viewset(url_pattern, full_pattern, view_class, callback):
     return endpoints
 
 
-def handle_apiview(url_pattern, full_pattern, view_class):
+def handle_apiview(base, view_class):
     endpoints = []
 
     file_path, class_line = get_source_location(view_class)
@@ -115,8 +135,7 @@ def handle_apiview(url_pattern, full_pattern, view_class):
         for method_name, line_number in method_line_numbers.items():
             endpoints.append(
                 {
-                    "pattern": full_pattern,
-                    "name": url_pattern.name or "",
+                    **base,
                     "view": f"{view_class.__module__}.{view_class.__name__}",
                     "view_name": view_class.__name__,
                     "view_display": f"{view_class.__name__}.{method_name.upper()}",
@@ -129,8 +148,7 @@ def handle_apiview(url_pattern, full_pattern, view_class):
     else:
         endpoints.append(
             {
-                "pattern": full_pattern,
-                "name": url_pattern.name or "",
+                **base,
                 "view": f"{view_class.__module__}.{view_class.__name__}",
                 "view_name": view_class.__name__,
                 "view_display": view_class.__name__,
@@ -143,7 +161,7 @@ def handle_apiview(url_pattern, full_pattern, view_class):
     return endpoints
 
 
-def handle_django_view(url_pattern, full_pattern, view_class):
+def handle_django_view(base, view_class):
     """Handle Django's built-in Class-Based Views (View, ListView, DetailView, etc.)"""
     endpoints = []
 
@@ -157,8 +175,7 @@ def handle_django_view(url_pattern, full_pattern, view_class):
         for method_name, line_number in method_line_numbers.items():
             endpoints.append(
                 {
-                    "pattern": full_pattern,
-                    "name": url_pattern.name or "",
+                    **base,
                     "view": f"{view_class.__module__}.{view_class.__name__}",
                     "view_name": view_class.__name__,
                     "view_display": f"{view_class.__name__}.{method_name.upper()}",
@@ -171,8 +188,7 @@ def handle_django_view(url_pattern, full_pattern, view_class):
     else:
         endpoints.append(
             {
-                "pattern": full_pattern,
-                "name": url_pattern.name or "",
+                **base,
                 "view": f"{view_class.__module__}.{view_class.__name__}",
                 "view_name": view_class.__name__,
                 "view_display": view_class.__name__,
@@ -185,15 +201,14 @@ def handle_django_view(url_pattern, full_pattern, view_class):
     return endpoints
 
 
-def handle_function_view(url_pattern, full_pattern, callback):
+def handle_function_view(base, callback):
     file_path, line_number = get_source_location(callback)
     if not file_path:
         return []
 
     return [
         {
-            "pattern": full_pattern,
-            "name": url_pattern.name or "",
+            **base,
             "view": f"{callback.__module__}.{callback.__name__}",
             "view_name": callback.__name__,
             "view_display": callback.__name__,
@@ -204,7 +219,7 @@ def handle_function_view(url_pattern, full_pattern, callback):
     ]
 
 
-def extract_api_info(url_pattern, prefix):
+def extract_api_info(url_pattern, prefix, namespace, urlconf):
     try:
         from rest_framework.viewsets import (  # pyright: ignore[reportMissingImports]
             ViewSetMixin,  # pyright: ignore[reportUnknownVariableType]
@@ -223,19 +238,24 @@ def extract_api_info(url_pattern, prefix):
         view_class = callback.cls
 
         if ViewSetMixin and issubclass(view_class, ViewSetMixin):
-            return handle_viewset(url_pattern, full_pattern, view_class, callback)
+            base = build_endpoint_base(url_pattern, full_pattern, namespace, urlconf, "viewset")
+            return handle_viewset(base, view_class, callback)
         else:
-            return handle_apiview(url_pattern, full_pattern, view_class)
+            base = build_endpoint_base(url_pattern, full_pattern, namespace, urlconf, "apiview")
+            return handle_apiview(base, view_class)
     elif hasattr(callback, "view_class"):
         # Django built-in CBV (View, ListView, DetailView, etc.)
         view_class = callback.view_class
-        return handle_django_view(url_pattern, full_pattern, view_class)
+        base = build_endpoint_base(url_pattern, full_pattern, namespace, urlconf, "class")
+        return handle_django_view(base, view_class)
     else:
         unwrapped_callback = inspect.unwrap(callback)
-        return handle_function_view(url_pattern, full_pattern, unwrapped_callback)
+        base = build_endpoint_base(url_pattern, full_pattern, namespace, urlconf, "function")
+        return handle_function_view(base, unwrapped_callback)
 
 
-def scan_urls(url_patterns, prefix=""):
+def scan_urls(url_patterns, prefix="", namespace="", urlconf=""):
+    """Walk the URL resolver, tracking namespaces and the owning urlconf module."""
     endpoints = []
 
     from django.urls.resolvers import (  # pyright: ignore[reportMissingImports, reportUnknownVariableType]
@@ -246,10 +266,28 @@ def scan_urls(url_patterns, prefix=""):
     for pattern in url_patterns:
         if isinstance(pattern, URLResolver):
             new_prefix = prefix + str(pattern.pattern)
-            endpoints.extend(scan_urls(pattern.url_patterns, new_prefix))
+            resolver_namespace = pattern.namespace or pattern.app_name
+            new_namespace = ":".join(
+                part for part in (namespace, resolver_namespace) if part
+            )
+
+            # A resolver included from a list (admin.site.urls) has no module
+            # of its own, so it keeps the urlconf of its parent. include()
+            # stores the imported module object rather than its dotted name.
+            nested_urlconf = pattern.urlconf_name
+            if isinstance(nested_urlconf, str):
+                new_urlconf = nested_urlconf
+            elif hasattr(nested_urlconf, "__name__"):
+                new_urlconf = nested_urlconf.__name__
+            else:
+                new_urlconf = urlconf
+
+            endpoints.extend(
+                scan_urls(pattern.url_patterns, new_prefix, new_namespace, new_urlconf)
+            )
         elif isinstance(pattern, URLPattern):
             try:
-                api_endpoints = extract_api_info(pattern, prefix)
+                api_endpoints = extract_api_info(pattern, prefix, namespace, urlconf)
                 endpoints.extend(api_endpoints)
             except Exception:
                 pass
@@ -266,7 +304,8 @@ def main():
         )
 
         resolver = get_resolver()
-        endpoints = scan_urls(resolver.url_patterns)
+        root_urlconf = resolver.urlconf_name if isinstance(resolver.urlconf_name, str) else ""
+        endpoints = scan_urls(resolver.url_patterns, urlconf=root_urlconf)
 
         print(json.dumps(endpoints, indent=2))
 

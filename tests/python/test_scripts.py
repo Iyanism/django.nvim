@@ -270,6 +270,85 @@ def test_get_templates_discovers_project_templates() -> None:
     assert any(d["source"] == "app" and d["app"] == "blog" for d in dirs)
 
 
+def test_get_views_reports_url_metadata() -> None:
+    endpoints = decode_stdout(run_script("get_views.py"))
+
+    for endpoint in endpoints:
+        assert {"namespace", "qualified_name", "params", "kind", "urlconf"} <= endpoint.keys()
+        assert isinstance(endpoint["params"], list)
+
+    by_qualified = {endpoint["qualified_name"]: endpoint for endpoint in endpoints}
+
+    detail = by_qualified["blog:post_detail"]
+    assert detail["namespace"] == "blog"
+    assert detail["name"] == "post_detail"
+    assert detail["params"] == ["slug"]
+    assert detail["kind"] == "function"
+    assert detail["urlconf"] == "project.blog.urls"
+
+    assert by_qualified["admin:index"]["namespace"] == "admin"
+    assert by_qualified["blog:category-list"]["kind"] == "viewset"
+
+    assert {endpoint["kind"] for endpoint in endpoints} == {
+        "function",
+        "class",
+        "apiview",
+        "viewset",
+    }
+
+
+def test_get_urls_indexes_reverse_names() -> None:
+    data = decode_stdout(run_script("get_urls.py"))
+
+    assert data["schema_version"] == 1
+    assert isinstance(data["urls"], list) and data["urls"]
+
+    # `names` is a deterministic, sorted view of `by_name`
+    assert data["names"] == sorted(data["names"])
+    assert set(data["names"]) == set(data["by_name"])
+    assert data["names"] == [url["name"] for url in data["urls"]]
+
+    assert set(data["namespaces"]) == {"admin", "blog", "shop"}
+
+    for url in data["urls"]:
+        assert {
+            "name",
+            "short_name",
+            "namespace",
+            "pattern",
+            "params",
+            "view",
+            "kind",
+            "methods",
+            "in_project",
+        } <= url.keys()
+        assert isinstance(url["methods"], list)
+
+    detail = data["by_name"]["blog:post_detail"]
+    assert detail["short_name"] == "post_detail"
+    assert detail["namespace"] == "blog"
+    assert detail["params"] == ["slug"]
+    assert detail["view"] == "project.blog.views.post_detail"
+    assert detail["in_project"] is True
+    assert detail["pattern"] == "blog/post/<slug:slug>/"
+
+    # Static path() declarations are located in their urlconf
+    assert detail["url_file"].endswith("project/blog/urls.py")
+    line = Path(detail["url_file"]).read_text(encoding="utf-8").splitlines()[detail["url_line"] - 1]
+    assert 'name="post_detail"' in line
+
+    # Third-party names are indexed but flagged so completions can hide them
+    admin = data["by_name"]["admin:index"]
+    assert admin["in_project"] is False
+    assert "url_file" not in admin
+
+    # Router-generated names merge the ViewSet actions and have no declaration
+    category = data["by_name"]["blog:category-list"]
+    assert category["kind"] == "viewset"
+    assert category["methods"] == ["get", "post"]
+    assert "url_file" not in category
+
+
 def test_scripts_report_errors_on_stderr() -> None:
     proc = run_script("get_models.py", env={"DJANGO_SETTINGS_MODULE": "does_not_exist.settings"})
 
