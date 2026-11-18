@@ -166,3 +166,116 @@ helpers.describe("template_context", function()
 		helpers.eq(nil, detect('{% include "blo', nil, "markdown"))
 	end)
 end)
+
+--- Find a complete literal in a buffer
+--- @param lines string[]
+--- @param row number
+--- @param col number
+--- @param filetype string|nil
+--- @return table|nil
+local function string_at(lines, row, col, filetype)
+	filetype = filetype or "python"
+	local bufnr = vim.api.nvim_create_buf(false, true)
+	vim.api.nvim_buf_set_lines(bufnr, 0, -1, false, lines)
+	local literal = context.string_at(bufnr, row, col, filetype)
+	vim.api.nvim_buf_delete(bufnr, { force = true })
+	return literal
+end
+
+helpers.describe("template_context.string_at", function()
+	helpers.it("returns the whole Python literal and its range", function()
+		skip_without_parser()
+		local literal = string_at({ 'render(request, "blog/post_list.html")' }, 0, 20)
+
+		helpers.ok(literal ~= nil, "expected a literal")
+		helpers.eq("python", literal.kind)
+		helpers.eq("render", literal.call)
+		helpers.eq("blog/post_list.html", literal.name)
+		helpers.eq(0, literal.start_row)
+		helpers.eq(17, literal.start_col)
+		helpers.eq(0, literal.end_row)
+		helpers.eq(36, literal.end_col)
+	end)
+
+	helpers.it("accepts the cursor on either quote", function()
+		skip_without_parser()
+		local code = { 'render(request, "blog/post_list.html")' }
+
+		helpers.eq("blog/post_list.html", string_at(code, 0, 16).name)
+		helpers.eq("blog/post_list.html", string_at(code, 0, 36).name)
+	end)
+
+	helpers.it("returns nil just outside the literal", function()
+		skip_without_parser()
+		local code = { 'render(request, "blog/post_list.html")' }
+
+		helpers.eq(nil, string_at(code, 0, 15))
+		helpers.eq(nil, string_at(code, 0, 37))
+	end)
+
+	helpers.it("resolves multi-line calls", function()
+		skip_without_parser()
+		local literal = string_at({
+			"render(",
+			"    request,",
+			'    "blog/post_list.html",',
+			")",
+		}, 2, 10)
+
+		helpers.ok(literal ~= nil, "expected a literal")
+		helpers.eq("render", literal.call)
+		helpers.eq("blog/post_list.html", literal.name)
+		helpers.eq(2, literal.start_row)
+		helpers.eq(5, literal.start_col)
+		helpers.eq(2, literal.end_row)
+		helpers.eq(24, literal.end_col)
+	end)
+
+	helpers.it("resolves template_name assignments", function()
+		skip_without_parser()
+		local literal = string_at({ 'self.template_name = "blog/post_list.html"' }, 0, 30)
+
+		helpers.ok(literal ~= nil, "expected a literal")
+		helpers.eq("self.template_name", literal.call)
+	end)
+
+	helpers.it("ignores f-strings, incomplete literals and other strings", function()
+		skip_without_parser()
+		helpers.eq(nil, string_at({ 'render(request, f"blog/post_list.html")' }, 0, 20))
+		helpers.eq(nil, string_at({ 'render(request, "blog/post' }, 0, 20))
+		helpers.eq(nil, string_at({ 'Post.objects.filter(title="post_list")' }, 0, 30))
+		helpers.eq(nil, string_at({ 'render(request, 1, "post_list")' }, 0, 21))
+	end)
+
+	helpers.it("returns template tag literals with the cursor inside", function()
+		local literal = string_at({ '{% extends "base.html" %}' }, 0, 14, "htmldjango")
+
+		helpers.ok(literal ~= nil, "expected a literal")
+		helpers.eq("template", literal.kind)
+		helpers.eq("extends", literal.call)
+		helpers.eq("base.html", literal.name)
+		helpers.eq(0, literal.start_row)
+		helpers.eq(12, literal.start_col)
+		helpers.eq(0, literal.end_row)
+		helpers.eq(21, literal.end_col)
+	end)
+
+	helpers.it("accepts template tag quotes and rejects the rest of the tag", function()
+		helpers.eq("base.html", string_at({ '{% extends "base.html" %}' }, 0, 11, "htmldjango").name)
+		helpers.eq("base.html", string_at({ '{% extends "base.html" %}' }, 0, 21, "htmldjango").name)
+		helpers.eq(nil, string_at({ '{% extends "base.html" %}' }, 0, 5, "htmldjango"))
+		helpers.eq(nil, string_at({ "{% include template %}" }, 0, 14, "htmldjango"))
+	end)
+
+	helpers.it("finds the tag when another tag precedes it", function()
+		local literal = string_at({ '<p>{% if x %}{% include "blog/post_list.html" %}</p>' }, 0, 30, "html")
+
+		helpers.ok(literal ~= nil, "expected a literal")
+		helpers.eq("include", literal.call)
+		helpers.eq("blog/post_list.html", literal.name)
+	end)
+
+	helpers.it("only scans known filetypes", function()
+		helpers.eq(nil, string_at({ '{% include "base.html" %}' }, 0, 14, "text"))
+	end)
+end)
