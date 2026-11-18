@@ -1,4 +1,5 @@
 local helpers = require("helpers")
+local config = require("django.config")
 local annotations = require("django.annotations.views")
 local fetcher = require("django.fetcher")
 
@@ -52,7 +53,10 @@ end
 --- Render annotations with a stubbed cache
 --- @param bufnr number
 --- @param data table[]
-local function render(bufnr, data)
+--- @param opts table|nil Config overrides; defaults are restored for isolation
+local function render(bufnr, data, opts)
+	config.setup(opts or {})
+
 	local cached = fetcher.get_cached_data
 	local refresh = fetcher.refresh_with_callback
 
@@ -300,5 +304,104 @@ helpers.describe("annotations_views", function()
 		drop(bufnr)
 
 		helpers.eq({}, result)
+	end)
+
+	helpers.it("appends the reverse name when show_names is on", function()
+		local bufnr, path = buffer({ "def post_detail(request, slug):", "    return None" })
+
+		render(
+			bufnr,
+			{ endpoint("post_detail", 1, "blog/post/<slug:slug>/", { file = path }) },
+			{ annotations = { views = { show_names = true } } }
+		)
+		local result = hints(bufnr)
+		drop(bufnr)
+
+		helpers.eq({ "    # /blog/post/<slug>/ · blog:post_detail" }, result[0])
+	end)
+
+	helpers.it("summarizes shared reverse names", function()
+		local bufnr, path = buffer({ "def post_list(request):", "    return None" })
+		local data = {
+			endpoint("post_list", 1, "blog/", { file = path, name = "post_list", qualified_name = "blog:post_list" }),
+			endpoint("post_list", 1, "blog/archive/", { file = path, name = "archive", qualified_name = "blog:archive" }),
+		}
+
+		render(bufnr, data, { annotations = { views = { show_names = true } } })
+		local result = hints(bufnr)
+		drop(bufnr)
+
+		helpers.eq({ "    # /blog/ (2 routes) · 2 names" }, result[0])
+	end)
+
+	helpers.it("appends names to method hints when asked", function()
+		local bufnr, path = buffer({
+			"class FeaturedPostsView(View):",
+			"    def get(self, request):",
+			"        return None",
+		})
+		local data = {
+			endpoint("FeaturedPostsView", 1, "blog/featured/", {
+				file = path,
+				kind = "class",
+				qualified_name = "blog:featured_posts",
+			}),
+			endpoint("FeaturedPostsView", 2, "blog/featured/", {
+				file = path,
+				kind = "class",
+				method = "get",
+				qualified_name = "blog:featured_posts",
+			}),
+		}
+
+		render(bufnr, data, { annotations = { views = { show_names = true } } })
+		local result = hints(bufnr)
+		drop(bufnr)
+
+		helpers.eq({ "    # /blog/featured/ · blog:featured_posts" }, result[0])
+		helpers.eq({ "        # GET /blog/featured/ · blog:featured_posts" }, result[1])
+	end)
+
+	helpers.it("does not render when disabled", function()
+		local bufnr, path = buffer({ "def post_detail(request, slug):", "    return None" })
+		local data = { endpoint("post_detail", 1, "blog/post/<slug:slug>/", { file = path }) }
+
+		render(bufnr, data)
+		helpers.ok(hints(bufnr)[0] ~= nil, "expected a hint first")
+
+		render(bufnr, data, { annotations = { views = { enabled = false } } })
+		local result = hints(bufnr)
+		drop(bufnr)
+
+		helpers.eq({}, result)
+	end)
+
+	helpers.it("toggle flips the config and re-renders", function()
+		config.setup({})
+		local bufnr, path = buffer({ "def post_detail(request, slug):", "    return None" })
+		vim.api.nvim_set_current_buf(bufnr)
+
+		local cached = fetcher.get_cached_data
+		local refresh = fetcher.refresh_with_callback
+		local data = { endpoint("post_detail", 1, "blog/post/<slug:slug>/", { file = path }) }
+		fetcher.get_cached_data = function()
+			return data
+		end
+		fetcher.refresh_with_callback = function() end
+
+		annotations.render(bufnr)
+		helpers.ok(hints(bufnr)[0] ~= nil, "expected a hint first")
+
+		helpers.eq(false, annotations.toggle("disable"))
+		helpers.eq(false, config.current.annotations.views.enabled)
+		helpers.eq({}, hints(bufnr))
+
+		helpers.eq(true, annotations.toggle())
+		helpers.ok(hints(bufnr)[0] ~= nil, "expected the hints back")
+
+		fetcher.get_cached_data = cached
+		fetcher.refresh_with_callback = refresh
+		config.setup({})
+		drop(bufnr)
 	end)
 end)

@@ -1,5 +1,6 @@
 local M = {}
 
+local config = require("django.config")
 local fetcher = require("django.fetcher")
 local utils = require("django.utils")
 
@@ -56,7 +57,7 @@ function M.render_visible_buffers()
 end
 
 function M.render(bufnr)
-	if not M.__should_render(bufnr) then
+	if not M.__should_render(bufnr) or not M.__enabled() then
 		M.clear(bufnr)
 		return
 	end
@@ -82,7 +83,45 @@ function M.render(bufnr)
 	M.clear(bufnr)
 	M.__render_pattern_annotations(bufnr, annotations.classes)
 	M.__render_pattern_annotations(bufnr, annotations.functions)
-	M.__render_method_annotations(bufnr, annotations.methods)
+	M.__render_method_annotations(bufnr, annotations.methods, annotations.method_names)
+end
+
+--- Enable, disable or toggle the view hints for the current session
+--- @param state string|nil "enable", "disable" or nil to flip the current state
+--- @return boolean enabled
+function M.toggle(state)
+	config.current.annotations = config.current.annotations or {}
+	config.current.annotations.views = config.current.annotations.views or {}
+
+	local enabled
+	if state == "enable" then
+		enabled = true
+	elseif state == "disable" then
+		enabled = false
+	else
+		enabled = not M.__enabled()
+	end
+
+	config.current.annotations.views.enabled = enabled
+	M.render_visible_buffers()
+
+	return enabled
+end
+
+--- Whether route hints are enabled
+--- @return boolean
+function M.__enabled()
+	local annotations = config.current.annotations or {}
+	local views = annotations.views or {}
+	return views.enabled ~= false
+end
+
+--- Whether hints include reverse URL names
+--- @return boolean
+function M.__show_names()
+	local annotations = config.current.annotations or {}
+	local views = annotations.views or {}
+	return views.show_names == true
 end
 
 function M.__should_render(bufnr)
@@ -136,11 +175,14 @@ end
 --- @param data table[] DjangoViews endpoints
 --- @param file_path string Normalized buffer path
 --- @param definitions table
---- @return table { classes = table, functions = table, methods = table }
+--- @return table { classes = table, functions = table, methods = table, method_names = table }
 function M.__collect_annotations(data, file_path, definitions)
 	local class_patterns = {}
 	local function_patterns = {}
+	local class_names = {}
+	local function_names = {}
 	local method_annotations = {}
+	local method_names = {}
 	local seen_methods = {}
 	local path_cache = {}
 
@@ -154,31 +196,37 @@ function M.__collect_annotations(data, file_path, definitions)
 			if class_line then
 				class_patterns[view_name] = class_patterns[view_name] or {}
 				class_patterns[view_name][pattern] = true
+				M.__add_name(class_names, view_name, item.qualified_name)
 
 				if item.method and item.line and item.line > 0 and item.line ~= class_line then
 					M.__add_method_annotation(method_annotations, seen_methods, item.line, item.method, pattern)
+					M.__add_name(method_names, item.line, item.qualified_name)
 				end
 			elseif item.method and item.method ~= "" then
 				M.__add_method_annotation(method_annotations, seen_methods, function_line, item.method, pattern)
+				M.__add_name(method_names, function_line, item.qualified_name)
 			else
 				function_patterns[view_name] = function_patterns[view_name] or {}
 				function_patterns[view_name][pattern] = true
+				M.__add_name(function_names, view_name, item.qualified_name)
 			end
 		end
 	end
 
 	return {
-		classes = M.__build_pattern_annotations(class_patterns, definitions.classes),
-		functions = M.__build_pattern_annotations(function_patterns, definitions.functions),
+		classes = M.__build_pattern_annotations(class_patterns, class_names, definitions.classes),
+		functions = M.__build_pattern_annotations(function_patterns, function_names, definitions.functions),
 		methods = method_annotations,
+		method_names = method_names,
 	}
 end
 
 --- Collapse the patterns of every definition into a root pattern and a count
 --- @param patterns_by_name table<string, table<string, boolean>>
+--- @param names_by_name table<string, table<string, boolean>>
 --- @param lines_by_name table<string, number>
 --- @return table<number, table>
-function M.__build_pattern_annotations(patterns_by_name, lines_by_name)
+function M.__build_pattern_annotations(patterns_by_name, names_by_name, lines_by_name)
 	local annotations = {}
 
 	for name, patterns in pairs(patterns_by_name) do
@@ -187,11 +235,26 @@ function M.__build_pattern_annotations(patterns_by_name, lines_by_name)
 		local root = M.__pick_root_pattern(list)
 
 		if line_number and root then
-			annotations[line_number] = { root = root, count = #list }
+			local names = vim.tbl_keys(names_by_name[name] or {})
+			table.sort(names)
+			annotations[line_number] = { root = root, count = #list, names = names }
 		end
 	end
 
 	return annotations
+end
+
+--- Track the reverse names that resolve to a definition or method line
+--- @param names_by_key table
+--- @param key string|number
+--- @param name string|nil
+function M.__add_name(names_by_key, key, name)
+	if not name or name == "" then
+		return
+	end
+
+	names_by_key[key] = names_by_key[key] or {}
+	names_by_key[key][name] = true
 end
 
 --- Register a method hint once per line, method and pattern
@@ -339,24 +402,48 @@ function M.__render_pattern_annotations(bufnr, annotations)
 	end
 end
 
---- Hint text for a definition: the root pattern plus its route count
---- @param annotation table { root = string, count = number }
+--- Hint text for a definition: the root pattern, route count and names
+--- @param annotation table { root = string, count = number, names = string[] }
 --- @return string
 function M.__pattern_text(annotation)
+	local text = annotation.root
+
 	if annotation.count and annotation.count > 1 then
-		return string.format("%s (%d routes)", annotation.root, annotation.count)
+		text = string.format("%s (%d routes)", text, annotation.count)
 	end
 
-	return annotation.root
+	local suffix = M.__name_suffix(annotation.names)
+	if suffix then
+		text = text .. " · " .. suffix
+	end
+
+	return text
 end
 
-function M.__render_method_annotations(bufnr, method_annotations)
+--- Reverse name suffix for a hint when `annotations.views.show_names` is on
+--- @param names string[]|nil
+--- @return string|nil
+function M.__name_suffix(names)
+	if not M.__show_names() or not names or #names == 0 then
+		return nil
+	end
+
+	if #names == 1 then
+		return names[1]
+	end
+
+	return string.format("%d names", #names)
+end
+
+function M.__render_method_annotations(bufnr, method_annotations, method_names)
 	local line_count = vim.api.nvim_buf_line_count(bufnr)
 	local line_numbers = vim.tbl_keys(method_annotations)
 	table.sort(line_numbers)
 
 	for _, line_number in ipairs(line_numbers) do
 		local items = method_annotations[line_number]
+		local names = vim.tbl_keys((method_names or {})[line_number] or {})
+		table.sort(names)
 		table.sort(items, function(left, right)
 			local left_rank = METHOD_ORDER[left.method] or UNKNOWN_METHOD_RANK
 			local right_rank = METHOD_ORDER[right.method] or UNKNOWN_METHOD_RANK
@@ -372,7 +459,7 @@ function M.__render_method_annotations(bufnr, method_annotations)
 			local indent = M.__get_line_indent(bufnr, line_number)
 			vim.api.nvim_buf_set_extmark(bufnr, NAMESPACE, annotation_line - 1, 0, {
 				virt_lines = {
-					M.__build_method_virt_text(items, indent),
+					M.__build_method_virt_text(items, indent, names),
 				},
 			})
 		end
@@ -404,7 +491,7 @@ function M.__find_signature_end_line(bufnr, line_number)
 	return line_number
 end
 
-function M.__build_method_virt_text(items, indent)
+function M.__build_method_virt_text(items, indent, names)
 	local virt_text = {
 		{ indent .. "# ", "Comment" },
 	}
@@ -416,6 +503,11 @@ function M.__build_method_virt_text(items, indent)
 
 		table.insert(virt_text, { item.method, M.__method_highlight(item.method) })
 		table.insert(virt_text, { " " .. item.pattern, "Comment" })
+	end
+
+	local suffix = M.__name_suffix(names)
+	if suffix then
+		table.insert(virt_text, { " · " .. suffix, "Comment" })
 	end
 
 	return virt_text

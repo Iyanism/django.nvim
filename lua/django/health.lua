@@ -39,6 +39,7 @@ M.ORDER = {
 	"cache:DjangoUrls",
 	"templates",
 	"urls",
+	"annotations_views",
 	"completion_ready",
 }
 
@@ -139,6 +140,7 @@ function M.inspect()
 
 	table.insert(items, M.__templates_item())
 	table.insert(items, M.__urls_item())
+	table.insert(items, M.__annotations_item())
 
 	local has_cache = vim.fn.filereadable(cache.path("completions_v2", root)) == 1
 	if not root then
@@ -585,6 +587,30 @@ function M.__urls_item()
 			#data.urls,
 			#data:in_project(),
 			#data.namespaces
+		),
+	}
+end
+
+--- Report whether the view route hints are enabled
+--- @return DjangoHealthItem
+function M.__annotations_item()
+	local annotations = config.current.annotations or {}
+	local views = annotations.views or {}
+
+	if views.enabled == false then
+		return {
+			name = "annotations_views",
+			status = "info",
+			message = "view hints disabled",
+		}
+	end
+
+	return {
+		name = "annotations_views",
+		status = "ok",
+		message = string.format(
+			"view hints enabled (%s)",
+			views.show_names and "names shown" or "names hidden"
 		),
 	}
 end

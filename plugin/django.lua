@@ -31,6 +31,18 @@ vim.api.nvim_create_user_command("DjangoUrlsRefresh", function()
 	require("django.urls").refresh()
 end, {})
 
+vim.api.nvim_create_user_command("DjangoViewHints", function(opts)
+	local state = opts.args ~= "" and opts.args or nil
+	local enabled = require("django.annotations.views").toggle(state)
+	vim.notify("Django view hints " .. (enabled and "enabled" or "disabled"))
+end, {
+	nargs = "?",
+	complete = function()
+		return { "enable", "disable" }
+	end,
+	desc = "Toggle the Django view route hints",
+})
+
 vim.api.nvim_create_user_command("DjangoTemplate", function(opts)
 	local result = require("django.templates.navigate").goto_template({ name = opts.args })
 	if result == false then

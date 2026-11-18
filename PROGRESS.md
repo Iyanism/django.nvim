@@ -1,20 +1,23 @@
 # django.nvim — Project Progress & Handoff State
 
 ## Active In-Flight
-- **WP-4A.4 — View Route Virtual Annotations** (3 commits)
-  - Commit 1 (done): annotate function-based views; one definition map for
-    classes and functions, decorator line → `def` resolution, shared routes collapse
-    to `root pattern (N routes)`; new `tests/unit/annotations_spec.lua`.
-    Also fixed the signature-end detector (`string.match` with an optional capture
-    never matched, and Lua patterns cannot quantify a group).
-  - Commit 2 (done): recover DRF `@api_view` endpoints from
-    `inspect.getclosurevars(handler).nonlocals["func"]`; drop `<locals>` decorator
-    wrappers so `stats_bad` stops resolving to `wrapper`; hints sort methods in
-    canonical HTTP order.
-  - Commit 3 (in progress): `annotations.views.{enabled,show_names}`, reverse names
-    in hints, `:DjangoViewHints`, health item.
-  - Decisions: `DjangoViews` stays the only data source (`qualified_name` from 4A.3);
-    shared views render `# /blog/ (8 routes)`; names are opt-in.
+- None. WP-4A.4 is complete and committed.
+- **Next target:** documentation pass for the view hints (README section + the new
+  `annotations.views` config), pending approval to edit `README.md`.
+
+### WP-4A.4 delivered
+- Commit 1: one definition map for classes and functions; decorated definitions resolve
+  to their `def`; hints sit below the signature; shared routes collapse to
+  `root pattern (N routes)`; `tests/unit/annotations_spec.lua`.
+- Commit 2: DRF `@api_view` endpoints recovered from
+  `inspect.getclosurevars(handler).nonlocals["func"]` (one row per declared method,
+  implicit OPTIONS dropped); decorator-local wrappers are skipped so `stats_bad` no
+  longer maps to the helper; method hints sort in canonical HTTP order.
+- Commit 3: `annotations.views.{enabled,show_names}`, reverse names in hints
+  (`· blog:post_detail`, `· 8 names`), `:DjangoViewHints [enable|disable]`, and the
+  `annotations_views` health item.
+- `DjangoViews` remains the only data source (`qualified_name` from WP-4A.3), so the
+  annotations never trigger a second resolver walk.
 
 ### WP-4A.3 delivered
 - Commit 1: `scan_urls` tracks resolver namespaces and the owning urlconf module; endpoints
@@ -71,18 +74,20 @@
   - [x] Commit 1: `scan_urls` namespace/`qualified_name`/`params`/`kind`/`urlconf`, `scripts/get_urls.py` (`schema_version`, sorted `names`, `by_name`, AST `url_file`/`url_line`), picker search text, pytest contract
   - [x] Commit 2: URL completions (shared scanner rules, `urls/{data,context,completion,init}.lua`, blink, config, health, `:DjangoUrlsRefresh`)
   - [x] Commit 3: URL navigation (`urls/navigate.lua`, `gd` fallback, `:DjangoUrl`, `<leader>Dju`, `<Plug>(django-goto-url)`)
-- [ ] WP-4A.4 — View Route Virtual Annotations
+- [x] WP-4A.4 — View Route Virtual Annotations
   - [x] Commit 1: function-view hints (shared definition map, decorator/def resolution, root pattern + route count, `tests/unit/annotations_spec.lua`)
   - [x] Commit 2: DRF `@api_view` recovery + `<locals>` wrapper filter
-  - [ ] Commit 3: `annotations.views.{enabled,show_names}`, reverse names, `:DjangoViewHints`, health item
+  - [x] Commit 3: `annotations.views.{enabled,show_names}`, reverse names, `:DjangoViewHints`, health item
 
 ---
 
 ## Test Gate Status
-- **Lua Unit Suite:** 338 passed, 0 failed, 0 skipped (`nvim --headless --noplugin -u NONE -l tests/run.lua`)
+- **Lua Unit Suite:** 345 passed, 0 failed, 0 skipped (`nvim --headless --noplugin -u NONE -l tests/run.lua`)
 - **Python Contract Suite:** 13 passed (`uv run pytest -q`)
 
 ---
 
 ## Next Up
-- **WP-4A.4:** View route virtual annotations (see Active In-Flight).
+- Documentation pass for the view hints (`README.md` + `annotations.views` config),
+  pending approval to edit the README.
+- No other queued work package.

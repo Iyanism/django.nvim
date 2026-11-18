@@ -45,6 +45,12 @@ M.default = {
 			file_watch_patterns = { "**/urls.py" },
 		},
 	},
+	annotations = {
+		views = {
+			enabled = true, -- show route hints below view definitions
+			show_names = false, -- append reverse URL names to the hints
+		},
+	},
 	shell = {
 		command = "shell", -- "shell", "shell_plus", "shell_plus --ipython", etc.
 		position = "right", -- "bottom", "top", "left", "right", "float"

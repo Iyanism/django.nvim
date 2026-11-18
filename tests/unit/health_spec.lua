@@ -55,6 +55,7 @@ helpers.describe("health", function()
 			end
 			helpers.ok(by_name.templates ~= nil, "missing the templates item")
 			helpers.ok(by_name.urls ~= nil, "missing the urls item")
+			helpers.ok(by_name.annotations_views ~= nil, "missing the annotations item")
 		end)
 	end)
 
@@ -142,6 +143,26 @@ helpers.describe("health", function()
 
 		helpers.eq("warn", item.status)
 		helpers.contains(item.hint, ":DjangoUrlsRefresh")
+	end)
+
+	helpers.it("__annotations_item reports the disabled state", function()
+		config.setup({ annotations = { views = { enabled = false } } })
+
+		local item = health.__annotations_item()
+		config.setup({})
+
+		helpers.eq("info", item.status)
+		helpers.contains(item.message, "disabled")
+	end)
+
+	helpers.it("__annotations_item reports the names setting", function()
+		config.setup({ annotations = { views = { show_names = true } } })
+
+		local item = health.__annotations_item()
+		config.setup({})
+
+		helpers.eq("ok", item.status)
+		helpers.contains(item.message, "names shown")
 	end)
 
 	helpers.it("render() emits one line per item and includes hints", function()
