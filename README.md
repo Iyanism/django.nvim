@@ -1,31 +1,67 @@
 # django.nvim
 
-Django utilities for Neovim.
+Django utilities for Neovim: browse your project's views and models, complete ORM
+paths, template names and URL names, jump between views, urlconfs and templates, and
+see the routes each view serves — all without leaving the editor.
+
+- **Project-aware**: everything is derived from your real Django project (resolver,
+  app registry, settings, templates), not from static guesses.
+- **Typed completions**: field, relation, lookup, manager and `Meta` completion driven
+  by the Python syntax tree, with an LSP hover fallback.
+- **Navigation**: `gd` for templates and URL names, plus `:DjangoTemplate` and
+  `:DjangoUrl` for explicit jumps.
+- **Inline route hints**: virtual text below every view definition and HTTP handler.
+- **Static ORM diagnostics**: invalid field paths, lookups and `select_related`
+  targets reported on write.
+- **Runs offline**: completion and annotations read a JSON cache; Django is only
+  booted by the introspection scripts.
+
+## Contents
+
+- [Requirements](#requirements)
+- [Installation](#installation)
+- [Features](#features)
+- [Configuration](#configuration)
+- [Commands](#commands)
+- [Keymaps](#keymaps)
+- [How It Works](#how-it-works)
+- [Troubleshooting](#troubleshooting)
+
+## Highlights
+
+| Area | What you get |
+|---|---|
+| Views | Searchable view/URL picker, concrete-path filtering, inline route hints |
+| Models | Model browser with app labels and field counts |
+| ORM completion | Fields, `__` relation traversal, type-aware lookups, manager/queryset methods, `Meta` options and field lists |
+| Templates | Path completion in Python and Django tags, `gd` navigation to files |
+| URLs | `reverse()` / `redirect()` / `{% url %}` completion, navigation to the view or `path()` line |
+| Diagnostics | Static ORM path checks with Pogo-aware arbitration |
+| Tooling | `manage.py` runner, interactive shell, `:DjangoDoctor` / `:checkhealth` |
 
 ## Requirements
 
-This plugin requires `django-types` to be installed in your Django project for type hints and autocompletion to work properly.
+- **Neovim 0.11 or newer** (developed and tested on 0.12).
+- **Python 3.10 or newer** for the introspection scripts.
+- A Django project with `manage.py` at its root.
+- [snacks.nvim](https://github.com/folke/snacks.nvim) for the pickers and the shell.
+- [blink.cmp](https://github.com/saghen/blink.cmp) for completions.
+- Optional but recommended:
+  - **`django-types`** for richer LSP type information and the hover fallback.
+  - **A Python tree-sitter parser** (`:TSInstall python`). It is the primary ORM
+    inference engine; without it, completions fall back to LSP hover.
+  - **which-key** for the `<leader>Dj` group.
 
-Install it using uv:
+Install `django-types` with uv:
 
 ```bash
 uv add --dev django-types
 ```
 
-Or using pip:
+or pip:
 
 ```bash
 pip install django-types
-```
-
-Or add it to your project's dependencies:
-
-```toml
-# pyproject.toml
-[project]
-dependencies = [
-    "django-types>=0.19.0",
-]
 ```
 
 ## Installation
@@ -55,137 +91,520 @@ Using [lazy.nvim](https://github.com/folke/lazy.nvim):
     },
   },
   config = function()
-    require("django").setup({
-      -- Default configuration
-      -- views = {
-      --   auto_refresh = {
-      --     on_picker_open = true,
-      --     file_watch_patterns = {
-      --       "*/urls.py",
-      --       "*/views.py",
-      --       "*/view.py",
-      --       "*/*views.py",
-      --       "*/*view.py",
-      --       "*/*viewset.py",
-      --       "*/*view_set.py",
-      --       "*/*api.py",
-      --     },
-      --   },
-      -- },
-      -- models = {
-      --   auto_refresh = {
-      --     on_picker_open = true,
-      --     file_watch_patterns = { "*/models.py", "*/models/*.py" },
-      --   },
-      -- },
-      -- shell = {
-      --   command = "shell",  -- "shell", "shell_plus", "shell_plus --ipython", etc.
-      --   position = "right", -- "bottom", "top", "left", "right", "float"
-      --   env = {},           -- { DJANGO_SETTINGS_MODULE = "myproject.settings" }
-      -- },
-    })
+    require("django").setup()
   end,
 }
 ```
+
+Call `setup()` to initialize watchers, diagnostics, view hints and the LSP presets. It
+also accepts overrides, and the defaults need no arguments:
+
+```lua
+require("django").setup({
+  python = "/path/to/.venv/bin/python",
+  annotations = { views = { show_names = true } },
+})
+```
+
+The plugin resolves the Python interpreter automatically. In order:
+
+1. `python` from `setup()`
+2. `uv run python` when a `uv.lock` is found
+3. a [venv-selector](https://github.com/linux-chenabene/venv-selector.nvim) selection
+4. the activated `VIRTUAL_ENV`
+5. the activated `CONDA_PREFIX`
+6. `.venv` or `venv` in the project root
+7. `vim.g.python3_host_prog`
+8. `python3`
+
+Set `python` explicitly when your environment cannot be discovered, especially if a
+tool such as Pogo needs a real interpreter path.
 
 ## Features
 
 ### Django Views Explorer
 
-Quickly browse and navigate through all URL patterns in your Django project.
+Browse every URL pattern in the project with its view, method and source location.
 
-- View all views with URL patterns, view names, and file locations at a glance
-- Jump directly to the exact code location when selecting a view
+- Search by URL pattern, concrete URL path, reverse name, qualified name, view name
+  or DRF action. Pasting `/blog/post/1/` surfaces the routes that match that path.
+- Supports function views, class-based views, DRF `APIView`s, ViewSets (including
+  router actions) and `@api_view` function views.
+- Selecting an entry opens the file at the view or handler line.
+- `<C-r>` refreshes the data from inside the picker.
 
 ![Views picker](./docs/views.gif)
 
-### Inline View URL Hints
-
-Show endpoint hints inline while reading Django class-based views and DRF ViewSets.
-
-- Display the root endpoint next to the class definition
-- Display `HTTP method + URL` next to handler methods
-- Uses cached `DjangoViews` data for lightweight rendering
-
-![View URL hints](./docs/view_url.png)
+```vim
+:DjangoViews
+```
 
 ### Django Models Browser
 
-Search and explore all Django models in your project.
-
-- Display model name, app label, and field count
-- Navigate directly to model class definitions
-- Sorted by app for easy project structure understanding
+Search every model in the project, with its app label, field count and definition
+file. Models are sorted by app label for a quick overview of the project structure.
 
 ![Models picker](./docs/models.gif)
 
+```vim
+:DjangoModels
+```
+
+### Inline View Route Hints
+
+Virtual text shows which routes resolve to a definition:
+
+- **Function views**: the route below the `def`, after decorators and multi-line
+  signatures.
+- **Class-based views**: the root route below the `class`, and the HTTP method plus
+  pattern below each handler.
+- **DRF `APIView`s and ViewSets**: one row per HTTP method, including router actions.
+- **DRF `@api_view` functions**: one hint row with every declared method.
+- **Shared routes**: collapse to `# /blog/ (8 routes)` instead of eight lines.
+- **Reverse names**: opt in with `annotations.views.show_names` to append
+  `· blog:post_detail`, or `· 8 names` when a view serves several routes.
+
+```python
+def post_list(request):
+    # /blog/ (8 routes)                      ← virtual hint
+
+class FeaturedPostsView(View):
+    # /blog/featured/
+    def get(self, request):
+        # GET /blog/featured/
+    def post(self, request):
+        # POST /blog/featured/
+
+@api_view(["GET", "POST"])
+def api_post_list(request):
+    # GET /blog/api/posts/ · POST /blog/api/posts/
+```
+
+Hints are rendered from the cached `DjangoViews` data, so they cost no extra resolver
+walk and refresh together with the views cache.
+
+![View URL hints](./docs/view_url.png)
+
+Toggle them for the session:
+
+```vim
+:DjangoViewHints          " flip
+:DjangoViewHints disable
+:DjangoViewHints enable
+```
+
+```lua
+annotations = {
+  views = {
+    enabled = true,      -- render route hints
+    show_names = false,  -- append reverse URL names
+  },
+}
+```
+
 ### Django ORM Autocompletion (Blink.cmp)
 
-Intelligent autocompletion for Django QuerySet methods with full type awareness.
+Completion is resolved from the syntax tree at the cursor, so partially typed code
+works too.
 
-**Features:**
+- **Fields**: complete model fields inside QuerySet calls.
+- **Relation traversal**: `author__`, `author__profile__`, and reverse relations use
+  their query names.
+- **Lookups**: type-aware operators such as `title__icontains`, `created_at__gte` or
+  `published__isnull`, with SQL/documentation in the item.
+- **Manager and QuerySet methods**: `Post.objects.` offers built-in and custom
+  manager/queryset methods.
+- **`Meta` options**: `class Meta:` completes options such as `ordering`, `indexes`,
+  `constraints` and `db_table`, plus field lists for options that take fields.
+- **Method-aware arguments**: `filter` and `exclude` accept fields and lookups,
+  `create`/`update` accept fields only, `select_related` accepts FK/O2O relations,
+  `prefetch_related` accepts every relation, and string-style methods such as
+  `order_by("...")`, `values("...")` and `only("...")` complete paths without lookups.
 
-- **Field Completions**: Autocomplete model fields based on LSP type information
-- **Relation Traversal**: Navigate relationships with `__` syntax (e.g., `author__username`)
-- **Lookup Operators**: Field type-aware lookups (e.g., `title__icontains`, `created_at__gte`)
+Supported methods include `filter`, `exclude`, `get`, `get_or_create`,
+`update_or_create`, `create`, `update`, `bulk_create`, `values`, `values_list`,
+`only`, `defer`, `select_related`, `prefetch_related`, `order_by`, `latest`,
+`earliest`, `in_bulk`, `annotate` and `aggregate`.
 
 ![ORM completions](./docs/completion.gif)
 
-### Django Shell
+Completion triggers on `.`, `"`, `'`, `/` and `:`, and the Django source is registered
+as `django` for blink.cmp.
 
-Open Django's interactive shell directly from Neovim using Snacks.nvim terminal.
+### Template Path Completion
 
-**Features:**
+Complete template names in Python and in Django template tags.
 
-- Toggle shell with a single keymap
-- Send selected code from visual mode
+- Python call sites: `render()`, `render_to_string()`, `get_template()`,
+  `select_template()`, `TemplateResponse()`, `SimpleTemplateResponse()`.
+- Keywords: `template=`, `template_name=`, `template_name_list=`.
+- Assignments: `template_name = "..."` and `self.template_name = "..."`.
+- Template tags: `{% extends "..." %}` and `{% include "..." %}`.
+- Template filetypes: `html`, `htmldjango`, `django`, `djangohtml`, `jinja`,
+  `jinja2`.
+- A partial path matches any segment, so `post` finds `blog/post_list.html`.
 
-**Usage:**
+Only project templates are offered by default. Set
+`templates.include_third_party = true` to include installed apps.
 
-```lua
--- In normal mode: toggle shell
-<leader>Djs
+### Template Navigation
 
--- In visual mode: send selected code to shell
-<leader>Djs
+Jump from a template literal to the file it names.
+
+- `gd` in Django template buffers: tries a template literal first, then a URL name,
+  then falls back to the built-in `gd`.
+- Python buffers keep their LSP `gd`; use `<leader>Djt` or `:DjangoTemplate`.
+- `:DjangoTemplate name` opens a template by name from anywhere.
+- A cold cache schedules a fetch and jumps when the result arrives.
+
+```vim
+:DjangoTemplate
+:DjangoTemplate blog/post_detail.html
 ```
 
-### Refresh
+The buffer-local `gd` is only installed when `gd` is free, and `html` buffers only
+qualify when they live under a `/templates/` directory. Disable it with
+`templates.goto_definition = false`.
 
-Automatically or manually refresh data.
+### URL Name Completion
 
-- Auto-refresh on file save
-- Customizable file pattern watching
-- Refresh when opening picker
+Complete reverse names in Python and templates.
 
-### Commands
+- Python: `reverse()`, `reverse_lazy()`, `redirect()`, and `viewname=`.
+- Templates: `{% url "..." %}`.
+- Namespaced names complete as `blog:post_detail`, and a bare prefix such as `post`
+  matches the short name or its `-`/`_` segments.
+- Items include the pattern, view, file location, path parameters, HTTP methods and
+  ready-to-paste `{% url %}` / `reverse()` examples.
+
+Third-party names (admin, auth, DRF) are hidden by default. Set
+`urls.include_third_party = true` to offer them; navigation resolves them either way.
+
+### URL Navigation
+
+Jump from a URL name to the code that serves it.
+
+- `gd` in Django template buffers falls back to URL navigation when the cursor is not
+  on a template literal.
+- `:DjangoUrl` opens the view under the cursor.
+- `:DjangoUrl blog:post_detail` opens a named URL from anywhere.
+- By default the target is the view; `urls.goto_target = "pattern"` jumps to the
+  `path()` declaration in the urlconf instead, falling back to the view for router
+  names that have no static declaration.
+
+```vim
+:DjangoUrl
+:DjangoUrl blog:post_detail
+```
+
+### Static ORM Diagnostics
+
+Invalid ORM paths are reported on write, using the same resolver as completion.
+
+- Unknown path segments, traversal through non-relations, invalid lookups/transforms,
+  invalid projection paths and invalid `select_related` targets.
+- Codes use the `django-orm.*` vocabulary shared with Pogo:
+  - `django-orm.unknown-path-segment`
+  - `django-orm.nonrelation-traversal`
+  - `django-orm.invalid-lookup-or-transform`
+  - `django-orm.invalid-projection-path`
+  - `django-orm.invalid-select-related-target`
+- Checks run on `BufWritePost` after a configurable debounce; `:DjangoDiagnostics`
+  checks the current buffer immediately.
+
+When Pogo is attached, `diagnostics.pogo` controls arbitration:
+
+| Value | Behavior |
+|---|---|
+| `"auto"` (default) | Our checks always run; duplicate Pogo diagnostics are suppressed |
+| `"prefer"` | Pogo owns ORM diagnostics whenever it is attached |
+| `"ignore"` | Always publish our own diagnostics |
+
+### Django Shell
+
+Open the Django shell in a Snacks terminal.
+
+- `<leader>Djs` toggles the shell in normal mode.
+- `<leader>Djs` sends the visual selection in visual mode.
+- `:DjangoShell` / `:DjangoShellClose` work from the command line.
+- `shell.command` can be `shell`, `shell_plus`, `shell_plus --ipython`, etc.
+- `shell.env` injects environment variables such as `DJANGO_SETTINGS_MODULE`.
+
+```lua
+shell = {
+  command = "shell_plus",
+  position = "right", -- "bottom", "top", "left", "right", "float"
+  env = { DJANGO_SETTINGS_MODULE = "myproject.settings" },
+}
+```
+
+### manage.py Runner
+
+The common commands run in a Snacks terminal with the resolved interpreter:
+
+```vim
+:DjangoMigrate
+:DjangoMakeMigrations
+:DjangoCheck
+:DjangoTest
+:DjangoRunserver
+:DjangoShowmigrations
+:DjangoManage <any manage.py arguments>
+```
+
+`DjangoManage` is the escape hatch for everything else:
+
+```vim
+:DjangoManage collectstatic --noinput
+```
+
+### Health & Doctor
+
+`:DjangoDoctor` probes the environment and opens a scratch report.
+`:checkhealth django` reports the same items through Neovim's health system.
+
+The report covers:
+
+- project root, interpreter, executable and settings module
+- Django and `django-types` versions
+- `ty` and Pogo availability, Pogo schema readiness and Pogo diagnostic ownership
+- the diagnostics policy, attached Python LSPs and the Python tree-sitter parser
+- cache state for `DjangoViews`, `DjangoModels`, `completions_v2`,
+  `DjangoTemplates` and `DjangoUrls`
+- template and URL index sizes, view-hint state and overall completion readiness
+
+Each warning includes a hint such as the command to run or the package to install.
+
+### Optional LSP Presets
+
+The plugin's own completion and diagnostics work without a language server. Two
+opt-in presets are available:
+
+```lua
+lsp = {
+  ty = { enabled = false },   -- ty (https://github.com/astral-sh/ty)
+  pogo = { enabled = false }, -- Pogo (Django ORM aware server)
+},
+```
+
+When enabled, the server is registered with `vim.lsp.config` and started for Python
+buffers. Missing executables produce a notification with an install hint instead of
+an error. Pogo's schema and diagnostics status also appear in `:DjangoDoctor`.
+
+### Refresh & Caching
+
+Data is cached under `stdpath("cache")/django.nvim` and shared by pickers,
+completion, navigation and annotations.
+
+- Views and models refresh when their picker opens (`on_picker_open`).
+- File watchers refresh views, models, completions, templates and URLs when the
+  relevant files are saved.
+- `:DjangoRefreshAll` refreshes every cache.
+- `:DjangoClearAllCache` deletes the cache directory.
+- Individual refreshes: `:DjangoViewsRefresh`, `:DjangoModelsRefresh`,
+  `:DjangoCompletionsRefresh`, `:DjangoTemplatesRefresh`, `:DjangoUrlsRefresh`.
+
+## Configuration
+
+Configuration is deep-merged with the defaults, so you only need to set what you
+change. The full default table:
+
+```lua
+require("django").setup({
+  -- Explicit interpreter. String or argv table.
+  -- Example: "/path/.venv/bin/python" or { "uv", "run", "python" }
+  python = nil,
+
+  views = {
+    auto_refresh = {
+      on_picker_open = true,
+      file_watch_patterns = {
+        "**/urls.py",
+        "**/views.py",
+        "**/view.py",
+        "**/*views.py",
+        "**/*view.py",
+        "**/*viewset.py",
+        "**/*view_set.py",
+        "**/*api.py",
+      },
+    },
+  },
+
+  models = {
+    auto_refresh = {
+      on_picker_open = true,
+      file_watch_patterns = { "**/models.py", "**/models/*.py" },
+    },
+  },
+
+  completions = {
+    auto_refresh = {
+      file_watch_patterns = { "**/models.py", "**/models/*.py" },
+    },
+  },
+
+  templates = {
+    enabled = true,             -- complete template paths
+    include_third_party = false, -- include installed apps (site-packages)
+    goto_definition = true,      -- map gd in template buffers when free
+    auto_refresh = {
+      file_watch_patterns = { "**/templates/**", "**/settings.py" },
+    },
+  },
+
+  urls = {
+    enabled = true,             -- complete URL names
+    include_third_party = false, -- include admin/auth/DRF names
+    goto_definition = true,      -- map gd in template buffers when free
+    goto_target = "view",        -- "view" or "pattern"
+    auto_refresh = {
+      file_watch_patterns = { "**/urls.py" },
+    },
+  },
+
+  annotations = {
+    views = {
+      enabled = true,     -- show route hints below view definitions
+      show_names = false, -- append reverse URL names to the hints
+    },
+  },
+
+  shell = {
+    command = "shell",  -- "shell", "shell_plus", "shell_plus --ipython", ...
+    position = "right", -- "bottom", "top", "left", "right", "float"
+    env = {},           -- { DJANGO_SETTINGS_MODULE = "myproject.settings" }
+  },
+
+  manage = {
+    position = "right",
+    auto_close = false,
+  },
+
+  diagnostics = {
+    enabled = true,
+    debounce_ms = 300,
+    -- "auto": our checks run, Pogo duplicates are suppressed
+    -- "prefer": Pogo owns ORM diagnostics when attached
+    -- "ignore": always publish our own diagnostics
+    pogo = "auto",
+  },
+
+  lsp = {
+    ty = { enabled = false },
+    pogo = { enabled = false },
+  },
+})
+```
+
+## Commands
 
 | Command | Description |
-|---------|-------------|
-| `:DjangoViews` | Browse Django views |
-| `:DjangoViewsRefresh` | Refresh views data |
-| `:DjangoModels` | Browse Django models |
-| `:DjangoModelsRefresh` | Refresh models data |
-| `:DjangoCompletionsRefresh` | Refresh completions data |
-| `:DjangoRefreshAll` | Refresh all data |
-| `:DjangoClearAllCache` | Clear all cached data |
-| `:DjangoShell` | Toggle Django shell |
-| `:DjangoShellClose` | Close Django shell |
+|---|---|
+| `:DjangoViews` | Browse views and URL patterns |
+| `:DjangoViewsRefresh` | Refresh the views cache |
+| `:DjangoModels` | Browse models |
+| `:DjangoModelsRefresh` | Refresh the models cache |
+| `:DjangoCompletionsRefresh` | Refresh ORM completion data |
+| `:DjangoTemplatesRefresh` | Refresh the template index |
+| `:DjangoUrlsRefresh` | Refresh the URL name index |
+| `:DjangoViewHints [enable\|disable]` | Toggle inline route hints |
+| `:DjangoTemplate [name]` | Open the template under the cursor or by name |
+| `:DjangoUrl [name]` | Open the view for the URL under the cursor or by name |
+| `:DjangoRefreshAll` | Refresh every cache |
+| `:DjangoClearAllCache` | Delete all cached data |
+| `:DjangoShell` | Toggle the Django shell |
+| `:DjangoShellClose` | Close the Django shell |
+| `:DjangoDiagnostics` | Check the ORM paths in the current buffer |
+| `:DjangoDoctor` | Probe the environment and open a report |
+| `:DjangoMigrate` | Run `manage.py migrate` |
+| `:DjangoMakeMigrations [args]` | Run `manage.py makemigrations` |
+| `:DjangoCheck` | Run `manage.py check` |
+| `:DjangoTest [args]` | Run `manage.py test` |
+| `:DjangoRunserver [args]` | Run `manage.py runserver` |
+| `:DjangoShowmigrations` | Run `manage.py showmigrations` |
+| `:DjangoManage <args>` | Run any `manage.py` command |
 
-### Default Keymaps
+## Keymaps
 
-| Keymap | Description |
-|--------|-------------|
-| `<leader>Djv` | Browse Django views |
-| `<leader>Djm` | Browse Django models |
-| `<leader>Djr` | Refresh all data |
-| `<leader>Djc` | Clear all cached data |
-| `<leader>Djs` | Toggle Django shell (normal) / Send selection (visual) |
+| Keymap | Mode | Description |
+|---|---|---|
+| `<leader>Djv` | n | Browse Django views |
+| `<leader>Djm` | n | Browse Django models |
+| `<leader>Djr` | n | Refresh all data |
+| `<leader>Djc` | n | Clear all cached data |
+| `<leader>Djs` | n | Toggle the Django shell |
+| `<leader>Djs` | v | Send the selection to the shell |
+| `<leader>Djt` | n | Open the template under the cursor |
+| `<leader>Dju` | n | Open the view for the URL under the cursor |
+| `<C-r>` | picker | Refresh data inside the picker |
+| `gd` | template buffers | Template, then URL, then built-in `gd` |
 
-### Picker Keybindings
+Plug mappings for your own keymaps:
 
-- `<C-r>`: Refresh data within the picker
-- All standard Snacks.nvim picker keybindings apply
+| Mapping | Description |
+|---|---|
+| `<Plug>(django-goto-template)` | Open the template under the cursor |
+| `<Plug>(django-goto-url)` | Open the view for the URL under the cursor |
+
+```lua
+vim.keymap.set("n", "<leader>gt", "<Plug>(django-goto-template)")
+vim.keymap.set("n", "<leader>gu", "<Plug>(django-goto-url)")
+```
+
+## How It Works
+
+Five introspection scripts boot Django inside your project and emit JSON:
+
+| Script | Cache | Used by |
+|---|---|---|
+| `scripts/get_views.py` | `DjangoViews` | Views picker, route hints |
+| `scripts/get_models.py` | `DjangoModels` | Models picker |
+| `scripts/get_completion_data.py` | `completions_v2` | ORM completion, diagnostics |
+| `scripts/get_templates.py` | `DjangoTemplates` | Template completion, navigation |
+| `scripts/get_urls.py` | `DjangoUrls` | URL completion, navigation |
+
+The Lua side reads the cache only; a missing cache triggers a background refresh.
+Completion and navigation never block on Django. Because the scripts use the real
+resolver and app registry, namespaces, custom managers, reverse relations and
+runtime lookup tables follow your installed Django version.
+
+## Troubleshooting
+
+**Completions do not appear**
+
+1. Confirm `manage.py` is at the project root and the file is inside the project.
+2. Run `:DjangoCompletionsRefresh`, then `:checkhealth django`.
+3. Install a Python tree-sitter parser (`:TSInstall python`). Without it, the plugin
+   needs a Python LSP for the hover fallback.
+4. Install `django-types` for better hover/type information.
+
+**Route hints are missing**
+
+1. Run `:DjangoViewsRefresh` so the views cache is populated.
+2. Check that the definition is detected as a class/function view in
+   `:DjangoViews`.
+3. Run `:DjangoViewHints enable` in case hints were toggled off.
+
+**`gd` does nothing in a template**
+
+The mapping is only installed when `gd` is free. Use `<leader>Djt` or
+`:DjangoTemplate`; check `templates.goto_definition` and `urls.goto_definition`.
+
+**Template or URL completion is empty**
+
+Run `:DjangoTemplatesRefresh` or `:DjangoUrlsRefresh`. Third-party entries are hidden
+unless `templates.include_third_party` / `urls.include_third_party` is enabled.
+
+**Scripts use the wrong interpreter**
+
+Set `python` explicitly in `setup()`, for example
+`python = "/path/to/.venv/bin/python"`. `:DjangoDoctor` shows the resolved command.
+
+**Data looks stale**
+
+`:DjangoRefreshAll`, or `:DjangoClearAllCache` followed by a refresh. Caches live in
+`stdpath("cache")/django.nvim`.
 
 ## License
 

@@ -1,9 +1,8 @@
 # django.nvim — Project Progress & Handoff State
 
 ## Active In-Flight
-- None. WP-4A.4 is complete and committed.
-- **Next target:** documentation pass for the view hints (README section + the new
-  `annotations.views` config), pending approval to edit `README.md`.
+- None. The README overhaul is complete and committed.
+- **Next target:** none queued; the Phase 4A navigation surface is documented.
 
 ### WP-4A.4 delivered
 - Commit 1: one definition map for classes and functions; decorated definitions resolve
@@ -78,6 +77,9 @@
   - [x] Commit 1: function-view hints (shared definition map, decorator/def resolution, root pattern + route count, `tests/unit/annotations_spec.lua`)
   - [x] Commit 2: DRF `@api_view` recovery + `<locals>` wrapper filter
   - [x] Commit 3: `annotations.views.{enabled,show_names}`, reverse names, `:DjangoViewHints`, health item
+- [x] README overhaul
+  - Current feature set (views/models, ORM completion, template + URL completion/navigation, route hints, diagnostics, shell, manage.py, health, LSP presets)
+  - Full configuration reference, command and keymap tables, architecture and troubleshooting
 
 ---
 
@@ -88,6 +90,6 @@
 ---
 
 ## Next Up
-- Documentation pass for the view hints (`README.md` + `annotations.views` config),
-  pending approval to edit the README.
-- No other queued work package.
+- No queued work package.
+- Candidates: extend completion beyond single-line Python template calls, or add more
+  navigation surfaces on top of the URL/template indexes.
