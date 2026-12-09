@@ -50,7 +50,7 @@ see the routes each view serves — all without leaving the editor.
   - **A Python type-checker LSP** — see [LSP presets](#optional-lsp-presets) below.
   - **A Python tree-sitter parser** (`:TSInstall python`). It is the primary ORM
     inference engine; without it, completions fall back to LSP hover.
-  - **which-key** for the `<leader>Dj` group.
+  - **which-key** for the `<leader>D` group.
 
 The plugin recognises two LSP stacks; either works, and you only need one:
 
@@ -261,7 +261,7 @@ Jump from a template literal to the file it names.
 
 - `gd` in Django template buffers: tries a template literal first, then a URL name,
   then falls back to the built-in `gd`.
-- Python buffers keep their LSP `gd`; use `<leader>Djt` or `:DjangoTemplate`.
+- Python buffers keep their LSP `gd`; use `<leader>Dt` or `:DjangoTemplate`.
 - `:DjangoTemplate name` opens a template by name from anywhere.
 - A cold cache schedules a fetch and jumps when the result arrives.
 
@@ -336,8 +336,8 @@ When Pogo is attached, `diagnostics.pogo` controls arbitration:
 
 Open the Django shell in a Snacks terminal.
 
-- `<leader>Djs` toggles the shell in normal mode.
-- `<leader>Djs` sends the visual selection in visual mode.
+- `<leader>Ds` toggles the shell in normal mode.
+- `<leader>Ds` sends the visual selection in visual mode.
 - `:DjangoShell` / `:DjangoShellClose` work from the command line.
 - `shell.command` can be `shell`, `shell_plus`, `shell_plus --ipython`, etc.
 - `shell.env` injects environment variables such as `DJANGO_SETTINGS_MODULE`.
@@ -586,6 +586,11 @@ require("django").setup({
     on_first_index = true,        -- announce index sizes after the first build
     level = vim.log.levels.INFO,  -- notification level
   },
+
+  keymaps = {
+    enabled = true,       -- install the default <leader>D… maps
+    prefix = "<leader>D", -- map prefix (e.g. "<leader>Dj" for the old layout)
+  },
 })
 ```
 
@@ -623,23 +628,40 @@ require("django").setup({
 
 | Keymap | Mode | Description |
 |---|---|---|
-| `<leader>Djv` | n | Browse Django views |
-| `<leader>Djm` | n | Browse Django models |
-| `<leader>Djr` | n | Refresh all data |
-| `<leader>Djc` | n | Clear all cached data |
-| `<leader>Djs` | n | Toggle the Django shell |
-| `<leader>Djs` | v | Send the selection to the shell |
-| `<leader>Djt` | n | Open the template under the cursor |
-| `<leader>Dju` | n | Open the view for the URL under the cursor |
+| `<leader>Dv` | n | Browse Django views |
+| `<leader>Dm` | n | Browse Django models |
+| `<leader>Dr` | n | Refresh all data |
+| `<leader>Dc` | n | Clear all cached data |
+| `<leader>Ds` | n | Toggle the Django shell |
+| `<leader>Ds` | v | Send the selection to the shell |
+| `<leader>Dt` | n | Open the template under the cursor |
+| `<leader>Du` | n | Go to the URL view (from a name literal, a `path()` in urls.py, or a view definition) |
+| `<leader>Dw` | n | Explain the completion context (`:DjangoWhy`) |
+| `<leader>Dh` | n | Environment doctor (`:DjangoDoctor`) |
+| `<leader>Da` | n | Cache status (`:DjangoStatus`) |
+| `<leader>Dx` | n | Check ORM paths in this buffer (`:DjangoDiagnostics`) |
+| `<leader>Di` | n | Toggle view route hints |
+| `<leader>Dgmi` | n | `manage.py migrate` |
+| `<leader>Dgma` | n | `manage.py makemigrations` |
+| `<leader>Dgc` | n | `manage.py check` |
+| `<leader>Dgt` | n | `manage.py test` |
+| `<leader>Dgr` | n | `manage.py runserver` |
+| `<leader>Dgs` | n | `manage.py showmigrations` |
 | `<C-r>` | picker | Refresh data inside the picker |
 | `gd` | template buffers | Template, then URL, then built-in `gd` |
 
-Plug mappings for your own keymaps:
+The prefix is configurable: set `keymaps.prefix` in `setup()` (e.g.
+`"<leader>Dj"` restores the old layout, or any other lhs), or
+`keymaps.enabled = false` to install none of the defaults.
+
+Plug mappings for your own keymaps (all main actions have one, e.g.
+`django-views`, `django-models`, `django-why`, `django-doctor`,
+`django-migrate`):
 
 | Mapping | Description |
 |---|---|
 | `<Plug>(django-goto-template)` | Open the template under the cursor |
-| `<Plug>(django-goto-url)` | Open the view for the URL under the cursor |
+| `<Plug>(django-goto-url)` | Go to the URL view |
 
 ```lua
 vim.keymap.set("n", "<leader>gt", "<Plug>(django-goto-template)")
@@ -697,7 +719,7 @@ before blaming the cache.
 
 **`gd` does nothing in a template**
 
-The mapping is only installed when `gd` is free. Use `<leader>Djt` or
+The mapping is only installed when `gd` is free. Use `<leader>Dt` or
 `:DjangoTemplate`; check `templates.goto_definition` and `urls.goto_definition`.
 
 **Template or URL completion is empty**

@@ -6,7 +6,18 @@
   (3) `:DjangoUrl` navigation from `urls.py` `path()` declarations (and back
   from view definitions), (4) configurable `<leader>D` keymaps + manage maps.
 - One commit per item, Lua + pytest gates after each commit.
-- Items 1–3 committed. Item 4 next: configurable `<leader>D` keymaps + manage maps.
+- Items 1–4 committed. All post-Phase-1 fixes are done; no next target queued.
+
+### Post-Phase-1 — item 4 delivered (configurable `<leader>D` keymaps)
+- New `lua/django/keymaps.lua`: default prefix is now `<leader>D` (which-key
+  group at `<leader>D`, manage subgroup at `<leader>Dg`), registered from
+  `setup()`; old `<leader>Dj…` layout = `keymaps.prefix = "<leader>Dj"`.
+- `keymaps = { enabled = true, prefix = "<leader>D" }`; `enabled = false`
+  installs no defaults. New maps: `Dw` why, `Dh` doctor, `Da` status,
+  `Dx` diagnostics, `Di` hints toggle, `Dgmi/Dgma/Dgc/Dgt/Dgr/Dgs` manage.
+- `<Plug>` mappings for all main actions + manage commands in
+  `plugin/django.lua`; defaults no longer register without `setup()`.
+- Gates after the commit: Lua 403 passed, pytest 13 passed.
 
 ### Post-Phase-1 — item 3 delivered (`:DjangoUrl` from declarations and views)
 - `urls/context.lua`: `declaration_at()` finds the enclosing

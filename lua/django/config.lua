@@ -97,6 +97,10 @@ M.default = {
 		on_first_index = true, -- announce index sizes after the first build
 		level = vim.log.levels.INFO, -- notification level
 	},
+	keymaps = {
+		enabled = true, -- install the default <leader>D… maps
+		prefix = "<leader>D", -- map prefix (e.g. "<leader>Dj" for the old layout)
+	},
 }
 
 M.current = vim.deepcopy(M.default)

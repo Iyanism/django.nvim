@@ -17,6 +17,7 @@ function M.setup(opts)
 	require("django.lsp").setup()
 	require("django.status").setup()
 	require("django.notify").setup()
+	require("django.keymaps").setup()
 end
 
 function M.refresh_all()

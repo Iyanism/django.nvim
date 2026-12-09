@@ -110,106 +110,63 @@ vim.api.nvim_create_user_command("DjangoManage", function(opts)
 	require("django.manage").run(args)
 end, { nargs = "*", desc = "Run a manage.py command" })
 
-local keymaps = {
-	{
-		key = "<leader>Djv",
-		mode = "n",
-		action = function()
-			require("django.pickers.views").show()
-		end,
-		desc = "Django Views",
-		icon = "󰖟",
-	},
-	{
-		key = "<leader>Djm",
-		mode = "n",
-		action = function()
-			require("django.pickers.models").show()
-		end,
-		desc = "Django Models",
-		icon = "󰆼",
-	},
-	{
-		key = "<leader>Djr",
-		mode = "n",
-		action = function()
-			require("django").refresh_all()
-		end,
-		desc = "Django Refresh All",
-		icon = "󰑓",
-	},
-	{
-		key = "<leader>Djc",
-		mode = "n",
-		action = function()
-			require("django").clear_all_cache()
-		end,
-		desc = "Django Clear All Cache",
-		icon = "󰃨",
-	},
-	{
-		key = "<leader>Djs",
-		mode = "n",
-		action = function()
-			require("django.shell").toggle()
-		end,
-		desc = "Django Shell",
-		icon = "",
-	},
-	{
-		key = "<leader>Djs",
-		mode = "v",
-		action = function()
-			require("django.shell").send_selection()
-		end,
-		desc = "Django Shell: Send Selection",
-		icon = "",
-	},
-	{
-		key = "<leader>Djt",
-		mode = "n",
-		action = function()
-			require("django.templates.navigate").goto_template()
-		end,
-		desc = "Django Template",
-		icon = "󰈙",
-	},
-	{
-		key = "<leader>Dju",
-		mode = "n",
-		action = function()
-			require("django.urls.navigate").goto_url()
-		end,
-		desc = "Django URL",
-		icon = "󰌷",
-	},
+-- <Plug> mappings for users who prefer their own bindings; the default
+-- <leader>D maps are registered by django.keymaps.setup() from setup().
+local plugs = {
+	{ "django-views", function()
+		require("django.pickers.views").show()
+	end, "Django Views" },
+	{ "django-models", function()
+		require("django.pickers.models").show()
+	end, "Django Models" },
+	{ "django-refresh-all", function()
+		require("django").refresh_all()
+	end, "Django Refresh All" },
+	{ "django-clear-cache", function()
+		require("django").clear_all_cache()
+	end, "Django Clear All Cache" },
+	{ "django-shell", function()
+		require("django.shell").toggle()
+	end, "Django Shell" },
+	{ "django-goto-template", function()
+		require("django.templates.navigate").goto_template()
+	end, "Django: go to template" },
+	{ "django-goto-url", function()
+		local result = require("django.urls.navigate").goto_url()
+		if result == false then
+			vim.notify(
+				"No URL name at the cursor (try a reverse()/redirect() string, a {% url %} tag, a path() in urls.py, or a view definition)",
+				vim.log.levels.WARN
+			)
+		end
+	end, "Django: go to URL view" },
+	{ "django-why", function()
+		require("django.why").open()
+	end, "Django Why" },
+	{ "django-doctor", function()
+		require("django.health").open_report()
+	end, "Django Doctor" },
+	{ "django-status", function()
+		require("django.status").open()
+	end, "Django Status" },
+	{ "django-diagnostics", function()
+		require("django.diagnostics.orm").publish(0)
+	end, "Django Diagnostics" },
+	{ "django-view-hints", function()
+		local enabled = require("django.annotations.views").toggle()
+		vim.notify("Django view hints " .. (enabled and "enabled" or "disabled"))
+	end, "Django View Hints" },
 }
 
-vim.keymap.set("n", "<Plug>(django-goto-template)", function()
-	require("django.templates.navigate").goto_template()
-end, { desc = "Django: go to template" })
-
-vim.keymap.set("n", "<Plug>(django-goto-url)", function()
-	local result = require("django.urls.navigate").goto_url()
-	if result == false then
-		vim.notify(
-			"No URL name at the cursor (try a reverse()/redirect() string, a {% url %} tag, a path() in urls.py, or a view definition)",
-			vim.log.levels.WARN
-		)
-	end
-end, { desc = "Django: go to URL view" })
-
-for _, map in ipairs(keymaps) do
-	vim.keymap.set(map.mode or "n", map.key, map.action, { desc = map.desc })
+for _, plug in ipairs(plugs) do
+	vim.keymap.set("n", "<Plug>(" .. plug[1] .. ")", plug[2], { desc = plug[3] })
 end
 
-local ok, which_key = pcall(require, "which-key")
-if ok then
-	local wk_mappings = {
-		{ "<leader>Dj", group = "django.nvim", icon = "" },
-	}
-	for _, map in ipairs(keymaps) do
-		table.insert(wk_mappings, { map.key, desc = map.desc, icon = map.icon, mode = map.mode })
-	end
-	which_key.add(wk_mappings)
+for _, command in ipairs(require("django.manage").commands) do
+	local slug = command.name:gsub("^Django", ""):lower()
+	local args = vim.deepcopy(command.args)
+	vim.keymap.set("n", "<Plug>(django-" .. slug .. ")", function()
+		require("django.manage").run(vim.deepcopy(args))
+	end, { desc = command.desc })
 end
+

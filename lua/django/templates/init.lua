@@ -46,7 +46,7 @@ function M.clear()
 end
 
 --- Map gd in Django template buffers
---- Python buffers keep their LSP gd; they use <leader>Djt or :DjangoTemplate.
+--- Python buffers keep their LSP gd; they use <leader>Dt or :DjangoTemplate.
 function M.__setup_mappings()
 	local augroup = vim.api.nvim_create_augroup("DjangoTemplateMappings", { clear = true })
 
