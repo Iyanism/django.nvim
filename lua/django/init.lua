@@ -15,6 +15,7 @@ function M.setup(opts)
 	require("django.watcher").setup()
 	require("django.diagnostics.orm").setup()
 	require("django.lsp").setup()
+	require("django.status").setup()
 end
 
 function M.refresh_all()
@@ -30,6 +31,7 @@ function M.clear_all_cache()
 	if vim.fn.isdirectory(cache_dir) == 1 then
 		vim.fn.delete(cache_dir, "rf")
 		vim.fn.mkdir(cache_dir, "p")
+		require("django.status").reset()
 		vim.notify("Django cache cleared successfully", vim.log.levels.INFO)
 	end
 end

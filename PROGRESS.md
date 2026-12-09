@@ -1,8 +1,20 @@
 # django.nvim — Project Progress & Handoff State
 
 ## Active In-Flight
-- None. The README overhaul is complete and committed.
-- **Next target:** none queued; the Phase 4A navigation surface is documented.
+- Phase 1 — Visibility & Feedback (F1 statusline/state, F5 first-index notify,
+  F3 `:DjangoStatus`, F2 completion provenance, F4 `:DjangoWhy`).
+- F1 statusline/state is complete and committed. Next: F5 first-index notification.
+- One commit per feature, Lua + pytest gates after each commit.
+
+### Phase 1 — F1 statusline & state delivered
+- `lua/django/status.lua`: root-keyed tracker (`ready`, `refreshing…`, `stale`,
+  `error`, `empty`, `idle`), `statusline()`, `state()`, cache-event watermark
+  invalidation, on-disk hydration and entry counts.
+- Fetcher now reports start/result to the tracker and emits
+  `DjangoDataRefreshFailed` alongside a `root`-bearing `DjangoDataRefreshed`.
+- `status = { enabled = true, stale_after = 300, detail = false }`;
+  `:DjangoClearAllCache` resets the tracker; `tests/unit/status_spec.lua`.
+- Gates after the commit: Lua 363 passed, pytest 13 passed.
 
 ### WP-4A.4 delivered
 - Commit 1: one definition map for classes and functions; decorated definitions resolve

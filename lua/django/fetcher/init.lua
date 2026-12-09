@@ -3,6 +3,7 @@ local M = {}
 local cache = require("django.fetcher.cache")
 local executor = require("django.fetcher.executor")
 local state = require("django.fetcher.state")
+local status = require("django.status")
 
 --- Refresh data from script (async, must be called within async.run())
 --- @param script_name string Script filename
@@ -83,6 +84,7 @@ function M.__fetch(script_name, cache_name, opts)
 	end
 
 	state.set_fetching(cache_name, true)
+	status.note_start(cache_name, root)
 
 	local ok, result = pcall(function()
 		return M.__fetch_and_store(script_name, cache_name, silent, root)
@@ -93,6 +95,7 @@ function M.__fetch(script_name, cache_name, opts)
 
 	if not ok then
 		cache.discard(cache_name, root)
+		status.note_result(cache_name, root, false, tostring(result))
 		if not silent then
 			vim.notify(
 				"Failed to refresh Django " .. cache_name .. ": " .. tostring(result),
@@ -130,12 +133,18 @@ function M.__fetch_and_store(script_name, cache_name, silent, root)
 	-- Handle success/failure
 	if result_obj.success then
 		cache.commit(cache_name, root)
+		status.note_result(cache_name, root, true, result_obj.message)
 		vim.api.nvim_exec_autocmds("User", {
 			pattern = "DjangoDataRefreshed",
-			data = { cache_name = cache_name },
+			data = { cache_name = cache_name, root = root },
 		})
 	else
 		cache.discard(cache_name, root)
+		status.note_result(cache_name, root, false, result_obj.message)
+		vim.api.nvim_exec_autocmds("User", {
+			pattern = "DjangoDataRefreshFailed",
+			data = { cache_name = cache_name, root = root, message = result_obj.message },
+		})
 	end
 
 	if not silent then

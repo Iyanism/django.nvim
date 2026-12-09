@@ -74,6 +74,11 @@ M.default = {
 		pyrefly = { enabled = false }, -- start pyrefly (https://pyrefly.org) for Python buffers
 		pogo = { enabled = false }, -- start pogo (Django ORM aware server) for Python buffers
 	},
+	status = {
+		enabled = true, -- expose require("django.status").statusline()
+		stale_after = 300, -- seconds before an index is considered stale
+		detail = false, -- append the cache age to the statusline segment
+	},
 }
 
 M.current = vim.deepcopy(M.default)

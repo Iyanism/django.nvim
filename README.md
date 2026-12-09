@@ -362,6 +362,25 @@ The common commands run in a Snacks terminal with the resolved interpreter:
 `:DjangoDoctor` probes the environment and opens a scratch report.
 `:checkhealth django` reports the same items through Neovim's health system.
 
+#### Statusline
+
+`require("django.status").statusline()` renders a compact cache state such as
+`dj: ready` or `dj: refreshing…`. It is cheap: state is fed by the fetcher and only
+re-read from disk on cache events, never on every redraw.
+
+```lua
+require("lualine").setup({
+  sections = {
+    lualine_x = { function() return require("django.status").statusline() end },
+  },
+})
+```
+
+The tracker distinguishes `ready`, `refreshing…`, `stale`, `error`, `empty` (no
+cache built yet) and `—` (outside a Django project). An index becomes `stale`
+when a watched source file is newer than its cache, or when the cache is older
+than `status.stale_after`.
+
 The report covers:
 
 - project root, interpreter, executable and settings module
@@ -506,6 +525,12 @@ require("django").setup({
     ty = { enabled = false },
     pyrefly = { enabled = false },
     pogo = { enabled = false },
+  },
+
+  status = {
+    enabled = true,     -- expose require("django.status").statusline()
+    stale_after = 300,  -- seconds before an index is considered stale
+    detail = false,     -- append the cache age, e.g. "dj: ready (5m)"
   },
 })
 ```
