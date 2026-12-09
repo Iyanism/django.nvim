@@ -47,22 +47,21 @@ see the routes each view serves — all without leaving the editor.
 - [snacks.nvim](https://github.com/folke/snacks.nvim) for the pickers and the shell.
 - [blink.cmp](https://github.com/saghen/blink.cmp) for completions.
 - Optional but recommended:
-  - **`django-types`** for richer LSP type information and the hover fallback.
+  - **A Python type-checker LSP** — see [LSP presets](#optional-lsp-presets) below.
   - **A Python tree-sitter parser** (`:TSInstall python`). It is the primary ORM
     inference engine; without it, completions fall back to LSP hover.
   - **which-key** for the `<leader>Dj` group.
 
-Install `django-types` with uv:
+The plugin recognises two LSP stacks; either works, and you only need one:
 
-```bash
-uv add --dev django-types
-```
+| Stack | Type checker | Stub package | Install |
+|---|---|---|---|
+| ty | [ty](https://github.com/astral-sh/ty) | `django-types` | `uv tool install ty` + `uv add --dev django-types` |
+| Pyrefly | [Pyrefly](https://pyrefly.org) | `django-stubs` | `uv add --dev pyrefly django-stubs` |
 
-or pip:
-
-```bash
-pip install django-types
-```
+`django-types` and `django-stubs` are what teach the type checkers about the Django
+ORM, so the plugin can read `QuerySet[Post]` from hover and fall back to type-aware
+completion even without a tree-sitter parser.
 
 ## Installation
 
@@ -366,8 +365,10 @@ The common commands run in a Snacks terminal with the resolved interpreter:
 The report covers:
 
 - project root, interpreter, executable and settings module
-- Django and `django-types` versions
-- `ty` and Pogo availability, Pogo schema readiness and Pogo diagnostic ownership
+- Django, `django-types` and `django-stubs` versions (the stub packages are optional,
+  so a missing one is reported as information)
+- `ty`, Pyrefly and Pogo availability, Pogo schema readiness and Pogo diagnostic
+  ownership
 - the diagnostics policy, attached Python LSPs and the Python tree-sitter parser
 - cache state for `DjangoViews`, `DjangoModels`, `completions_v2`,
   `DjangoTemplates` and `DjangoUrls`
@@ -377,19 +378,30 @@ Each warning includes a hint such as the command to run or the package to instal
 
 ### Optional LSP Presets
 
-The plugin's own completion and diagnostics work without a language server. Two
+The plugin's own completion and diagnostics work without a language server. Three
 opt-in presets are available:
 
 ```lua
 lsp = {
-  ty = { enabled = false },   -- ty (https://github.com/astral-sh/ty)
-  pogo = { enabled = false }, -- Pogo (Django ORM aware server)
+  ty = { enabled = false },      -- ty (https://github.com/astral-sh/ty)
+  pyrefly = { enabled = false }, -- Pyrefly (https://pyrefly.org)
+  pogo = { enabled = false },    -- Pogo (Django ORM aware server)
 },
 ```
 
 When enabled, the server is registered with `vim.lsp.config` and started for Python
 buffers. Missing executables produce a notification with an install hint instead of
 an error. Pogo's schema and diagnostics status also appear in `:DjangoDoctor`.
+
+- **ty** runs `ty server`. Pair it with `uv add --dev django-types`.
+- **Pyrefly** runs `pyrefly lsp`. Pair it with `uv add --dev django-stubs`
+  (Pyrefly 0.42.0 or newer). The preset prefers a `pyrefly` installed in the same
+  virtualenv as the resolved interpreter, so `uv add --dev pyrefly` works without
+  putting it on `PATH`, and passes the interpreter through
+  `init_options.pythonPath`. Pyrefly reads `pyrefly.toml` / `[tool.pyrefly]` from
+  your project, so the plugin does not generate a config file.
+- **Pogo** runs `pogo` with a log file in the cache directory so the doctor can
+  report its schema readiness.
 
 ### Refresh & Caching
 
@@ -492,6 +504,7 @@ require("django").setup({
 
   lsp = {
     ty = { enabled = false },
+    pyrefly = { enabled = false },
     pogo = { enabled = false },
   },
 })
@@ -577,7 +590,14 @@ runtime lookup tables follow your installed Django version.
 2. Run `:DjangoCompletionsRefresh`, then `:checkhealth django`.
 3. Install a Python tree-sitter parser (`:TSInstall python`). Without it, the plugin
    needs a Python LSP for the hover fallback.
-4. Install `django-types` for better hover/type information.
+4. Install the stub package for your type checker: `django-types` with ty, or
+   `django-stubs` with Pyrefly.
+
+**Pyrefly is not detected**
+
+The preset looks for `pyrefly` next to the resolved interpreter first, then on
+`PATH`. Run `:DjangoDoctor` to see which one it found; install it with
+`uv add --dev pyrefly django-stubs` or `uv tool install pyrefly`.
 
 **Route hints are missing**
 

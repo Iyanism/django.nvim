@@ -25,7 +25,9 @@ M.ORDER = {
 	"settings_module",
 	"django",
 	"django_types",
+	"django_stubs",
 	"ty",
+	"pyrefly",
 	"pogo",
 	"pogo_schema",
 	"pogo_diagnostics",
@@ -122,7 +124,7 @@ function M.inspect()
 			name = "python_lsp",
 			status = "warn",
 			message = "no LSP client attached to the current buffer",
-			hint = "install ty or pyright and attach it to Python buffers",
+			hint = "install ty, pyrefly or pyright and attach it to Python buffers",
 		})
 	else
 		local names = {}
@@ -174,6 +176,7 @@ end
 --- @param on_done fun(items: DjangoHealthItem[])
 function M.probe(on_done)
 	local items = M.inspect()
+	local lsp = require("django.lsp")
 	local slots = {}
 	local remaining = 0
 
@@ -199,33 +202,35 @@ function M.probe(on_done)
 		slots[index] = item
 	end
 
+	local function schedule_stub(index, name, package, label, hint)
+		local snippet = string.format(
+			'import importlib.metadata as m\ntry:\n    print(m.version("%s"))\nexcept m.PackageNotFoundError:\n    print("")',
+			package
+		)
+
+		schedule(index, utils.get_python_argv(snippet), function(result)
+			return M.__stub_probe_item(name, label, hint, result)
+		end)
+	end
+
 	schedule(1, utils.get_python_argv("import django; print(django.get_version())"), function(result)
 		return M.__probe_item("django", result, function(version)
 			return "Django " .. version
 		end, "install django in the resolved environment")
 	end)
 
-	schedule(
-		2,
-		utils.get_python_argv(
-			'import importlib.metadata as m; print(m.version("django-types"))'
-		),
-		function(result)
-			return M.__probe_item("django_types", result, function(version)
-				return "django-types " .. version
-			end, "uv add --dev django-types")
-		end
-	)
+	schedule_stub(2, "django_types", "django-types", "django-types", "uv add --dev django-types")
+	schedule_stub(3, "django_stubs", "django-stubs", "django-stubs", "uv add --dev django-stubs")
 
 	local ty = vim.fn.exepath("ty")
 	if ty ~= "" then
-		schedule(3, { ty, "--version" }, function(result)
+		schedule(4, { ty, "--version" }, function(result)
 			return M.__probe_item("ty", result, function(version)
 				return string.format("%s (%s)", version, M.__preset_state("ty"))
 			end, "uv tool install ty")
 		end)
 	else
-		immediate(3, {
+		immediate(4, {
 			name = "ty",
 			status = "warn",
 			message = "not found on PATH",
@@ -233,20 +238,36 @@ function M.probe(on_done)
 		})
 	end
 
+	local pyrefly = lsp.pyrefly_executable()
+	if pyrefly then
+		schedule(5, { pyrefly, "--version" }, function(result)
+			return M.__probe_item("pyrefly", result, function(version)
+				return string.format("%s (%s)", version, M.__preset_state("pyrefly"))
+			end, lsp.HINTS.pyrefly)
+		end)
+	else
+		immediate(5, {
+			name = "pyrefly",
+			status = "warn",
+			message = "not found next to the interpreter or on PATH",
+			hint = lsp.HINTS.pyrefly,
+		})
+	end
+
 	local pogo = vim.fn.exepath("pogo")
 	if pogo ~= "" then
-		schedule(4, { pogo, "-version" }, function(result)
+		schedule(6, { pogo, "-version" }, function(result)
 			return M.__probe_item("pogo", result, function(version)
 				return string.format(
 					"%s (%s, log: %s)",
 					version,
 					M.__preset_state("pogo"),
-					require("django.lsp").log_path()
+					lsp.log_path()
 				)
 			end, "download pogo from https://github.com/amirhasanzadehpy/Pogo/releases")
 		end)
 	else
-		immediate(4, {
+		immediate(6, {
 			name = "pogo",
 			status = "warn",
 			message = "not found on PATH",
@@ -375,6 +396,27 @@ function M.__run_probe_sync(argv, timeout)
 	end, 20)
 
 	return result, not done
+end
+
+--- Convert an optional stub-package probe into a health item
+--- Stub packages are not mandatory: the ty stack uses django-types and the
+--- pyrefly stack uses django-stubs, so a missing package is informational.
+--- @param name string
+--- @param label string
+--- @param hint string
+--- @param result table|nil
+--- @return DjangoHealthItem
+function M.__stub_probe_item(name, label, hint, result)
+	if not result or result.code ~= 0 then
+		return { name = name, status = "info", message = label .. " not installed", hint = hint }
+	end
+
+	local version = M.__first_line(result.stdout)
+	if not version or version == "" then
+		return { name = name, status = "info", message = label .. " not installed", hint = hint }
+	end
+
+	return { name = name, status = "ok", message = label .. " " .. version }
 end
 
 --- Convert a probe result into a health item

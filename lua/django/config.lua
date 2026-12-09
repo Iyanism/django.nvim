@@ -71,6 +71,7 @@ M.default = {
 	},
 	lsp = {
 		ty = { enabled = false }, -- start ty (https://github.com/astral-sh/ty) for Python buffers
+		pyrefly = { enabled = false }, -- start pyrefly (https://pyrefly.org) for Python buffers
 		pogo = { enabled = false }, -- start pogo (Django ORM aware server) for Python buffers
 	},
 }

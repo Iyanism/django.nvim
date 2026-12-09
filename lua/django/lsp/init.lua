@@ -15,6 +15,7 @@ M.ROOT_MARKERS = { "manage.py", "pyproject.toml", ".git" }
 --- Install hints used when an executable is missing
 M.HINTS = {
 	ty = "uv tool install ty",
+	pyrefly = "uv add --dev pyrefly (or install it on PATH)",
 	pogo = "download pogo from https://github.com/amirhasanzadehpy/Pogo/releases",
 }
 
@@ -26,6 +27,10 @@ function M.setup()
 
 	if lsp.ty and lsp.ty.enabled then
 		enabled.ty = M.setup_ty()
+	end
+
+	if lsp.pyrefly and lsp.pyrefly.enabled then
+		enabled.pyrefly = M.setup_pyrefly()
 	end
 
 	if lsp.pogo and lsp.pogo.enabled then
@@ -47,6 +52,22 @@ function M.setup_ty()
 
 	vim.lsp.config("ty", preset)
 	vim.lsp.enable("ty")
+
+	return true
+end
+
+--- Register and start the pyrefly language server
+--- @return boolean started
+function M.setup_pyrefly()
+	local preset = M.pyrefly_config()
+
+	if not M.is_installed(preset.cmd) then
+		M.__notify_missing("pyrefly")
+		return false
+	end
+
+	vim.lsp.config("pyrefly", preset)
+	vim.lsp.enable("pyrefly")
 
 	return true
 end
@@ -75,6 +96,57 @@ function M.ty_config()
 		filetypes = { "python" },
 		root_markers = M.ROOT_MARKERS,
 	}
+end
+
+--- Configuration of the pyrefly preset
+--- Pyrefly reads `pyrefly.toml` or `[tool.pyrefly]` from the project itself, so
+--- the preset only supplies the interpreter (when one is known) and lets the
+--- project stay authoritative.
+--- @return table
+function M.pyrefly_config()
+	local preset = {
+		cmd = { M.pyrefly_executable() or "pyrefly", "lsp" },
+		filetypes = { "python" },
+		root_markers = { "pyrefly.toml", "manage.py", "pyproject.toml", ".git" },
+	}
+
+	local python = utils.get_python_executable()
+	if python then
+		preset.init_options = { pythonPath = python }
+	end
+
+	return preset
+end
+
+--- Resolve the pyrefly executable used by the preset
+--- Projects that install pyrefly with `uv add --dev pyrefly` keep it in the
+--- virtualenv next to the interpreter, which is not always on Neovim's PATH.
+--- Prefer that copy, then fall back to PATH (uv tool / Mason installs).
+--- @return string|nil
+function M.pyrefly_executable()
+	return M.__venv_executable("pyrefly") or (vim.fn.executable("pyrefly") == 1 and "pyrefly" or nil)
+end
+
+--- Find a tool installed next to the resolved project interpreter
+--- @param name string
+--- @return string|nil
+function M.__venv_executable(name)
+	local python = utils.get_python_executable()
+	if not python then
+		return nil
+	end
+
+	local directory = vim.fn.fnamemodify(python, ":h")
+	for _, candidate in ipairs({
+		vim.fs.joinpath(directory, name),
+		vim.fs.joinpath(directory, name .. ".exe"),
+	}) do
+		if vim.fn.executable(candidate) == 1 then
+			return candidate
+		end
+	end
+
+	return nil
 end
 
 --- Configuration of the pogo preset
@@ -131,7 +203,11 @@ end
 --- @param name string
 function M.__notify_missing(name)
 	vim.notify(
-		string.format("django.nvim: the %s preset is enabled but %s is not on PATH (%s)", name, name, M.HINTS[name]),
+		string.format(
+			"django.nvim: the %s preset is enabled but its executable could not be found (%s)",
+			name,
+			M.HINTS[name]
+		),
 		vim.log.levels.WARN
 	)
 end

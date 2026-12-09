@@ -242,6 +242,39 @@ helpers.describe("health", function()
 		helpers.eq("warn", missing_item.status)
 	end)
 
+	helpers.it("reports optional stub packages", function()
+		local installed = health.__stub_probe_item("django_stubs", "django-stubs", "uv add --dev django-stubs", {
+			code = 0,
+			stdout = "5.2.0.20250822\n",
+			stderr = "",
+		})
+		helpers.eq("ok", installed.status)
+		helpers.eq("django-stubs 5.2.0.20250822", installed.message)
+
+		local missing = health.__stub_probe_item("django_stubs", "django-stubs", "uv add --dev django-stubs", {
+			code = 0,
+			stdout = "\n",
+			stderr = "",
+		})
+		helpers.eq("info", missing.status)
+		helpers.contains(missing.message, "not installed")
+		helpers.eq("uv add --dev django-stubs", missing.hint)
+
+		local failed = health.__stub_probe_item("django_stubs", "django-stubs", "uv add --dev django-stubs", {
+			code = 1,
+			stdout = "",
+			stderr = "boom",
+		})
+		helpers.eq("info", failed.status)
+	end)
+
+	helpers.it("checks both LSP stacks in the display order", function()
+		helpers.ok(vim.tbl_contains(health.ORDER, "django_types"), "expected django_types")
+		helpers.ok(vim.tbl_contains(health.ORDER, "django_stubs"), "expected django_stubs")
+		helpers.ok(vim.tbl_contains(health.ORDER, "ty"), "expected ty")
+		helpers.ok(vim.tbl_contains(health.ORDER, "pyrefly"), "expected pyrefly")
+	end)
+
 	helpers.it("__sort_items follows the display order", function()
 		local items = {
 			{ name = "completion_ready", status = "ok", message = "" },

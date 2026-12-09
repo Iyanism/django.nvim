@@ -1,6 +1,7 @@
 local helpers = require("helpers")
 local config = require("django.config")
 local lsp = require("django.lsp")
+local utils = require("django.utils")
 
 local this_file = debug.getinfo(1, "S").source:sub(2)
 local root = vim.fn.fnamemodify(this_file, ":p:h:h:h")
@@ -10,6 +11,7 @@ helpers.describe("lsp presets", function()
 		config.setup({})
 
 		helpers.eq(false, config.current.lsp.ty.enabled)
+		helpers.eq(false, config.current.lsp.pyrefly.enabled)
 		helpers.eq(false, config.current.lsp.pogo.enabled)
 	end)
 
@@ -19,6 +21,65 @@ helpers.describe("lsp presets", function()
 		helpers.eq({ "ty", "server" }, preset.cmd)
 		helpers.eq({ "python" }, preset.filetypes)
 		helpers.ok(vim.tbl_contains(preset.root_markers, "manage.py"), "expected manage.py as a root marker")
+	end)
+
+	helpers.it("builds the pyrefly preset", function()
+		config.setup({})
+
+		local preset = lsp.pyrefly_config()
+
+		helpers.eq("pyrefly", vim.fn.fnamemodify(preset.cmd[1], ":t"))
+		helpers.eq("lsp", preset.cmd[2])
+		helpers.eq({ "python" }, preset.filetypes)
+		helpers.ok(vim.tbl_contains(preset.root_markers, "pyrefly.toml"), "expected pyrefly.toml as a root marker")
+		helpers.ok(vim.tbl_contains(preset.root_markers, "manage.py"), "expected manage.py as a root marker")
+	end)
+
+	helpers.it("injects the interpreter into pyrefly", function()
+		config.setup({})
+
+		local original = utils.get_python_executable
+		utils.get_python_executable = function()
+			return "/tmp/example/.venv/bin/python"
+		end
+		local preset = lsp.pyrefly_config()
+		utils.get_python_executable = original
+
+		helpers.eq("/tmp/example/.venv/bin/python", preset.init_options.pythonPath)
+	end)
+
+	helpers.it("skips the pyrefly injection without an interpreter", function()
+		config.setup({})
+
+		local original = utils.get_python_executable
+		utils.get_python_executable = function()
+			return nil
+		end
+		local preset = lsp.pyrefly_config()
+		utils.get_python_executable = original
+
+		helpers.eq(nil, preset.init_options)
+	end)
+
+	helpers.it("prefers the pyrefly next to the interpreter", function()
+		local original = utils.get_python_executable
+		local directory = vim.fn.tempname()
+		vim.fn.mkdir(directory, "p")
+
+		local executable = directory .. "/pyrefly"
+		vim.fn.writefile({ "#!/bin/sh", "exit 0" }, executable)
+		vim.fn.setfperm(executable, "rwxr-xr-x")
+
+		utils.get_python_executable = function()
+			return directory .. "/python"
+		end
+
+		local resolved = lsp.pyrefly_executable()
+
+		utils.get_python_executable = original
+		vim.fn.delete(directory, "rf")
+
+		helpers.eq(executable, resolved)
 	end)
 
 	helpers.it("builds the pogo preset", function()
@@ -89,21 +150,47 @@ helpers.describe("lsp presets", function()
 		helpers.contains(notified[2].message, "pogo")
 	end)
 
-	helpers.it("registers an enabled preset", function()
-		config.setup({ lsp = { ty = { enabled = true } } })
+	helpers.it("does not start pyrefly when it is missing", function()
+		config.setup({ lsp = { pyrefly = { enabled = true } } })
+
+		local installed = lsp.is_installed
+		lsp.is_installed = function()
+			return false
+		end
+
+		local notified = {}
+		local notify = vim.notify
+		vim.notify = function(message, level)
+			table.insert(notified, { message = message, level = level })
+		end
+
+		local enabled = lsp.setup()
+
+		lsp.is_installed = installed
+		vim.notify = notify
+		config.setup({})
+
+		helpers.eq(false, enabled.pyrefly)
+		helpers.eq(1, #notified)
+		helpers.contains(notified[1].message, "pyrefly")
+	end)
+
+	helpers.it("registers an enabled pyrefly preset", function()
+		config.setup({ lsp = { pyrefly = { enabled = true } } })
 
 		local installed = lsp.is_installed
 		lsp.is_installed = function()
 			return true
 		end
 
-		local started = lsp.setup_ty()
+		local started = lsp.setup_pyrefly()
 
 		lsp.is_installed = installed
-		vim.lsp.enable("ty", false)
+		vim.lsp.enable("pyrefly", false)
+		config.setup({})
 
 		helpers.eq(true, started)
-		helpers.eq({ "ty", "server" }, vim.lsp.config["ty"].cmd)
+		helpers.eq("lsp", vim.lsp.config["pyrefly"].cmd[2])
 	end)
 
 	helpers.it("reports the preset state", function()
@@ -111,9 +198,11 @@ helpers.describe("lsp presets", function()
 
 		config.setup({})
 		helpers.eq("preset disabled", health.__preset_state("pogo"))
+		helpers.eq("preset disabled", health.__preset_state("pyrefly"))
 
-		config.setup({ lsp = { pogo = { enabled = true } } })
+		config.setup({ lsp = { pogo = { enabled = true }, pyrefly = { enabled = true } } })
 		helpers.eq("preset enabled", health.__preset_state("pogo"))
+		helpers.eq("preset enabled", health.__preset_state("pyrefly"))
 	end)
 
 	config.setup({})
