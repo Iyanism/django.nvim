@@ -331,6 +331,22 @@ function M.count(cache_name, root)
 		return data.names and #data.names or nil
 	end
 
+	if cache_name == "DjangoViews" and vim.islist(data) then
+		-- Match the picker: installed-app routes are excluded unless opted in.
+		local views = config.current.views or {}
+		if views.include_third_party == true then
+			return #data
+		end
+
+		local count = 0
+		for _, item in ipairs(data) do
+			if item.in_project ~= false then
+				count = count + 1
+			end
+		end
+		return count
+	end
+
 	if vim.islist(data) then
 		return #data
 	end

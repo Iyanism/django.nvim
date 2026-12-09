@@ -3,6 +3,7 @@ local M = {}
 M.default = {
 	python = nil, -- string|string[]: explicit interpreter, e.g. "/path/.venv/bin/python" or { "uv", "run", "python" }
 	views = {
+		include_third_party = false, -- also list installed-app routes (admin, debug toolbar, …)
 		auto_refresh = {
 			on_picker_open = true,
 			file_watch_patterns = {

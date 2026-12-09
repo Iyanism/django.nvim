@@ -129,6 +129,9 @@ Browse every URL pattern in the project with its view, method and source locatio
   or DRF action. Pasting `/blog/post/1/` surfaces the routes that match that path.
 - Supports function views, class-based views, DRF `APIView`s, ViewSets (including
   router actions) and `@api_view` function views.
+- Only this project's views are listed by default. Installed-app routes (admin,
+  debug toolbar, browser reload, `static()` media serving) are hidden unless
+  `views.include_third_party = true`.
 - Selecting an entry opens the file at the view or handler line.
 - `<C-r>` refreshes the data from inside the picker.
 
@@ -475,6 +478,7 @@ require("django").setup({
   python = nil,
 
   views = {
+    include_third_party = false, -- also list installed-app routes (admin, …)
     auto_refresh = {
       on_picker_open = true,
       file_watch_patterns = {
@@ -679,6 +683,13 @@ The preset looks for `pyrefly` next to the resolved interpreter first, then on
 2. Check that the definition is detected as a class/function view in
    `:DjangoViews`.
 3. Run `:DjangoViewHints enable` in case hints were toggled off.
+
+**An app's views or URL names are missing**
+
+Both indexes are built from Django's live URL resolver, so routes only appear
+once the app's `urls.py` is `include()`d from the root urlconf
+(`ROOT_URLCONF`). An unwired app has no routes — check the root `urls.py`
+before blaming the cache.
 
 **`gd` does nothing in a template**
 

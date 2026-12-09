@@ -6,6 +6,17 @@
   (3) `:DjangoUrl` navigation from `urls.py` `path()` declarations (and back
   from view definitions), (4) configurable `<leader>D` keymaps + manage maps.
 - One commit per item, Lua + pytest gates after each commit.
+- Items 1–2 committed. Item 3 next: `:DjangoUrl` from `urls.py` declarations.
+
+### Post-Phase-1 — item 2 delivered (hide third-party routes in `:DjangoViews`)
+- `get_views.py` stamps `in_project` per endpoint; new
+  `views.include_third_party = false` filters them out of the picker (cache
+  keeps everything, annotations unaffected; unflagged legacy entries shown).
+- `status.count("DjangoViews")` respects the flag so `:DjangoStatus` and the
+  first-index notification match the picker.
+- README documents the flag and that routes require `include()` in the root
+  urlconf.
+- Gates after the commit: Lua 390 passed, pytest 13 passed.
 
 ### Post-Phase-1 — item 1 delivered (fetcher queue + picker cold path)
 - `fetcher/state.lua`: per-cache pending-callback queue + `reset()`.

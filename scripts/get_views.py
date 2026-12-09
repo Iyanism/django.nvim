@@ -3,6 +3,7 @@ import inspect
 import json
 import os
 import sys
+from pathlib import Path
 
 script_dir = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, script_dir)
@@ -13,6 +14,12 @@ from django_utils import (  # pyright: ignore[reportMissingImports]  # noqa: E40
 )
 
 HTTP_METHODS = ["get", "post", "put", "patch", "delete", "head", "options"]
+
+
+def is_in_project(path: str) -> bool:
+    """Check whether a path belongs to the project rather than site-packages."""
+    parts = set(Path(path).resolve().parts)
+    return ".venv" not in parts and "site-packages" not in parts and "dist-packages" not in parts
 
 
 def get_method_line_numbers(view_class):
@@ -368,6 +375,12 @@ def main():
         resolver = get_resolver()
         root_urlconf = resolver.urlconf_name if isinstance(resolver.urlconf_name, str) else ""
         endpoints = scan_urls(resolver.url_patterns, urlconf=root_urlconf)
+
+        # Flag endpoints by origin so the Lua layer can hide installed-app
+        # routes (admin, debug toolbar, static file serving) by default.
+        for endpoint in endpoints:
+            file_path = endpoint.get("file")
+            endpoint["in_project"] = bool(file_path) and is_in_project(file_path)
 
         print(json.dumps(endpoints, indent=2))
 

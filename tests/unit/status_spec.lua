@@ -201,6 +201,28 @@ helpers.describe("status", function()
 		helpers.eq(nil, missing)
 	end)
 
+	helpers.it("counts only project views unless third-party views are included", function()
+		config.setup({})
+		status.reset()
+		local root = make_root()
+		vim.fn.writefile(
+			{ '[{"pattern":"/blog/"},{"pattern":"/admin/","in_project":false},{"pattern":"/shop/","in_project":true}]' },
+			cache.path("DjangoViews", root)
+		)
+
+		local project_only = status.count("DjangoViews", root)
+
+		config.setup({ views = { include_third_party = true } })
+		local all = status.count("DjangoViews", root)
+
+		config.setup({})
+
+		cleanup(root)
+
+		helpers.eq(2, project_only)
+		helpers.eq(3, all)
+	end)
+
 	helpers.it("builds the :DjangoStatus report from health items and tracker rows", function()
 		config.setup({})
 		status.reset()

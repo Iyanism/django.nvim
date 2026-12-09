@@ -65,12 +65,16 @@ function M.create_picker(config)
 	local get_on_picker_open = config.on_picker_open
 	local get_transform = config.transform
 	local get_filter = config.filter
+	local get_filter_items = config.filter_items
 
 	local function show_picker(skip_refresh)
 		local picker_instance = require("snacks").picker.pick({
 			prompt = prompt,
 			finder = function()
 				local items = fetcher.get_cached_data(cache_name)
+				if get_filter_items then
+					items = get_filter_items(items)
+				end
 				for _, item in ipairs(items) do
 					item.text = prepare_text(item)
 					if get_item_key then

@@ -280,10 +280,35 @@ function M.__should_refresh_for_query(picker_instance, filter)
 	return true
 end
 
+--- Filter cached endpoints by origin
+--- Entries without an `in_project` flag (caches built before the field
+--- existed) are treated as project views until the next refresh.
+--- @param items table[]
+--- @param include_third_party boolean|nil
+--- @return table[]
+function M.__filter_items(items, include_third_party)
+	if include_third_party then
+		return items
+	end
+
+	local visible = {}
+	for _, item in ipairs(items or {}) do
+		if item.in_project ~= false then
+			visible[#visible + 1] = item
+		end
+	end
+
+	return visible
+end
+
 M.show = picker.create_picker({
 	script_name = SCRIPT_NAME,
 	cache_name = CACHE_NAME,
 	prompt = "Django Views ",
+	filter_items = function(items)
+		local views = config.current.views or {}
+		return M.__filter_items(items, views.include_third_party == true)
+	end,
 	prepare_text = function(endpoint)
 		return M.__build_search_text(endpoint)
 	end,

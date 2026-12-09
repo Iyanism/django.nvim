@@ -72,8 +72,15 @@ def test_get_views_returns_endpoints() -> None:
     assert endpoints, "expected at least one endpoint"
 
     for endpoint in endpoints:
-        assert {"pattern", "name", "view", "view_name", "file", "line", "pos"} <= endpoint.keys()
+        assert {"pattern", "name", "view", "view_name", "file", "line", "pos", "in_project"} <= endpoint.keys()
         assert isinstance(endpoint["pattern"], str)
+        assert isinstance(endpoint["in_project"], bool)
+
+    # Project views are flagged as such; installed-app routes (admin) are not,
+    # so the Lua picker can hide them by default.
+    by_qualified = {endpoint["qualified_name"]: endpoint for endpoint in endpoints}
+    assert by_qualified["blog:post_detail"]["in_project"] is True
+    assert by_qualified["admin:index"]["in_project"] is False
 
     class_based = [endpoint for endpoint in endpoints if "method" in endpoint]
     assert class_based, "expected at least one class-based view endpoint"

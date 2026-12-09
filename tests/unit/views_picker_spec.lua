@@ -1,7 +1,8 @@
 local helpers = require("helpers")
 local config = require("django.config")
 local fetcher = require("django.fetcher")
-local views_picker = require("django.pickers.views").show
+local views_module = require("django.pickers.views")
+local views_picker = views_module.show
 
 --- Install a fake snacks picker and capture its options
 --- @return table captured
@@ -125,6 +126,46 @@ helpers.describe("views picker", function()
 		helpers.eq(1, #messages)
 		helpers.contains(messages[1].message, "No Django DjangoViews data found")
 		helpers.eq(vim.log.levels.WARN, messages[1].level)
+	end)
+
+	helpers.it("hides third-party endpoints unless opted in", function()
+		local items = {
+			{ pattern = "/blog/", in_project = true },
+			{ pattern = "/admin/", in_project = false },
+			{ pattern = "/legacy/", in_project = false },
+			{ pattern = "/unflagged/" },
+		}
+
+		local hidden = views_module.__filter_items(items, false)
+		helpers.eq(2, #hidden)
+		helpers.eq("/blog/", hidden[1].pattern)
+		helpers.eq("/unflagged/", hidden[2].pattern)
+
+		local shown = views_module.__filter_items(items, true)
+		helpers.eq(4, #shown)
+	end)
+
+	helpers.it("passes finder items through the third-party filter", function()
+		config.setup({})
+		local captured, original_snacks = install_snacks()
+		local project_item = { pattern = "/blog/", view = "blog.views.post_list", file = "/tmp/views.py", in_project = true }
+		local admin_item = { pattern = "/admin/", view = "admin.index", file = "/site-packages/admin.py", in_project = false }
+		local finder_items = nil
+
+		with_fetcher({
+			cached = function()
+				return { project_item, admin_item }
+			end,
+			refresh = function() end,
+		}, function()
+			views_picker()
+			finder_items = captured.opts.finder()
+		end)
+
+		package.loaded["snacks"] = original_snacks
+
+		helpers.eq(1, #finder_items)
+		helpers.eq("/blog/", finder_items[1].pattern)
 	end)
 
 	config.setup({})
