@@ -67,6 +67,22 @@ helpers.describe("context_parser", function()
 		helpers.eq({ "Post", "objects" }, parsed.chain)
 	end)
 
+	helpers.it("emits trace events when a sink is supplied", function()
+		skip_without_parser()
+		local bufnr = buffer({ "Post.objects.filter(tit" })
+		local events = {}
+
+		local parsed = context_parser.parse(bufnr, 0, #"Post.objects.filter(tit", function(event)
+			events[#events + 1] = event
+		end)
+
+		helpers.ok(parsed ~= nil, "expected a context")
+		helpers.ok(#events >= 2, "expected at least two trace events")
+		helpers.eq("treesitter", events[1].step)
+		helpers.contains(events[1].message, "Detected call `filter`")
+		helpers.contains(events[2].message, "Receiver resolved to Post")
+	end)
+
 	helpers.it("ignores attribute access outside a manager", function()
 		skip_without_parser()
 		helpers.eq(nil, context_parser.parse(buffer({ "Post.title." }), 0, #"Post.title."))

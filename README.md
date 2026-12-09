@@ -393,6 +393,15 @@ per-index counts and ages with stale/error annotations, and readiness rows.
 It reuses `:DjangoDoctor`'s synchronous checks, so the two views never disagree.
 Run `:DjangoDoctor` to refresh the version and tool probes.
 
+`:DjangoWhy [method]` explains the completion context at the cursor in a scratch
+report: schema/parser/LSP prerequisites, the resolver trace (tree-sitter, then
+the hover fallback when it is consulted), the resolved kind/model/method/prefix,
+and the number of items the real completion builder produces. Pass a method to
+count items for a different QuerySet method than the one under the cursor. The
+report also shows template/URL detection at the cursor and the diagnostics
+policy. It reuses the same resolver the completion source uses, so what it
+reports is what completion saw.
+
 The report covers:
 
 - project root, interpreter, executable and settings module
@@ -589,6 +598,7 @@ require("django").setup({
 | `:DjangoDiagnostics` | Check the ORM paths in the current buffer |
 | `:DjangoDoctor` | Probe the environment and open a report |
 | `:DjangoStatus` | Open the cache status report |
+| `:DjangoWhy [method]` | Explain the completion context at the cursor |
 | `:DjangoMigrate` | Run `manage.py migrate` |
 | `:DjangoMakeMigrations [args]` | Run `manage.py makemigrations` |
 | `:DjangoCheck` | Run `manage.py check` |
@@ -646,7 +656,8 @@ runtime lookup tables follow your installed Django version.
 **Completions do not appear**
 
 1. Confirm `manage.py` is at the project root and the file is inside the project.
-2. Run `:DjangoCompletionsRefresh`, then `:checkhealth django`.
+2. Run `:DjangoWhy` at the cursor to see how the resolver interpreted the call,
+   then `:DjangoCompletionsRefresh`, then `:checkhealth django`.
 3. Install a Python tree-sitter parser (`:TSInstall python`). Without it, the plugin
    needs a Python LSP for the hover fallback.
 4. Install the stub package for your type checker: `django-types` with ty, or

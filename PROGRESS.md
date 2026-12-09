@@ -3,8 +3,18 @@
 ## Active In-Flight
 - Phase 1 — Visibility & Feedback (F1 statusline/state, F5 first-index notify,
   F3 `:DjangoStatus`, F2 completion provenance, F4 `:DjangoWhy`).
-- F1, F5, F3 and F2 are complete and committed. Next: F4 `:DjangoWhy`.
+- F1–F5 are all complete and committed. Phase 1 is finished; no next target queued.
 - One commit per feature, Lua + pytest gates after each commit.
+
+### Phase 1 — F4 `:DjangoWhy` delivered
+- `lua/django/why.lua`: `:DjangoWhy [method]` opens prerequisites, resolver
+  trace, resolved context, real-builder item count, template/URL detection and
+  diagnostics prerequisites in a scratch buffer. Schema checks use
+  `ModelData.peek()`; the count calls the real completion builder.
+- Trace sinks are optional arguments on `context_parser.parse()` and
+  `hover_context.resolve()` (default nil = no behavior change), so `:DjangoWhy`
+  reuses the exact completion path instead of duplicating it.
+- Gates after the commit: Lua 381 passed, pytest 13 passed.
 
 ### Phase 1 — F2 completion provenance delivered
 - Every completion `detail` now starts with its provenance, e.g.

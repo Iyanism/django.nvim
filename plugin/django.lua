@@ -85,6 +85,11 @@ vim.api.nvim_create_user_command("DjangoStatus", function()
 	require("django.status").open()
 end, { desc = "Show the current Django cache status" })
 
+vim.api.nvim_create_user_command("DjangoWhy", function(opts)
+	local method = opts.args ~= "" and opts.args or nil
+	require("django.why").open(method)
+end, { nargs = "?", desc = "Explain the Django completion context at the cursor" })
+
 for _, command in ipairs(require("django.manage").commands) do
 	vim.api.nvim_create_user_command(command.name, function(opts)
 		local args = vim.deepcopy(command.args)

@@ -21,17 +21,29 @@ local ModelData = require("django.completions.core.model_data")
 ---@field has_descending boolean|nil Whether field prefix has "-"
 ---@field source "treesitter"|"hover"
 
+--- Emit a trace event when a sink was supplied
+--- @param trace function|nil
+--- @param step string
+--- @param message string
+local function emit(trace, step, message)
+	if trace then
+		trace({ step = step, message = message })
+	end
+end
+
 --- Resolve the completion context at a position
 --- Must be called within async.run()
 --- @param bufnr number
 --- @param line number 0-indexed line
 --- @param col number 0-indexed column
+--- @param trace function|nil Optional sink for `:DjangoWhy` trace events
 --- @return DjangoCompletionContext|nil
-function M.parse(bufnr, line, col)
+function M.parse(bufnr, line, col, trace)
 	-- Meta context: class Meta options or field lists
 	local meta = ts_context.meta(bufnr, line, col)
 	if meta then
 		if M.is_known_model(meta.model_name) then
+			emit(trace, "meta", string.format("Detected %s context for %s", meta.kind, meta.model_name))
 			return {
 				kind = meta.kind,
 				model_name = meta.model_name,
@@ -41,39 +53,56 @@ function M.parse(bufnr, line, col)
 				source = "treesitter",
 			}
 		end
+		emit(trace, "meta", "Ignoring Meta context for unknown model " .. meta.model_name)
 		return nil
 	end
 
 	local shape = ts_context.analyze(bufnr, line, col)
 	if shape then
+		emit(
+			trace,
+			"treesitter",
+			string.format("Detected call `%s` with prefix `%s`", shape.method, shape.prefix)
+		)
+
 		local model_name = ts_context.receiver_model(bufnr, shape.chain, shape.scope, ModelData.get_instance())
 		if model_name and M.is_known_model(model_name) then
+			emit(trace, "treesitter", "Receiver resolved to " .. model_name)
 			return M.__context(shape, model_name, "treesitter")
 		end
 
+		emit(trace, "treesitter", "The syntax tree could not resolve the receiver model")
+
 		if not M.__wants_hover(bufnr, shape) then
+			emit(trace, "hover", "Skipped: the receiver does not look like a Django queryset")
 			return nil
 		end
 
-		model_name = hover_context.resolve(bufnr, line, col)
+		emit(trace, "hover", "Asking the attached LSP clients for a hover")
+		model_name = hover_context.resolve(bufnr, line, col, trace)
 		if not model_name then
+			emit(trace, "hover", "No QuerySet[Model] or Manager[Model] in the hover result")
 			return nil
 		end
 
+		emit(trace, "hover", "Receiver resolved to " .. model_name)
 		return M.__context(shape, model_name, "hover")
 	end
 
 	-- Attribute access: Post.objects. / Post.published. / qs.filter(...).
 	local attribute = ts_context.attribute(bufnr, line, col)
 	if not attribute then
+		emit(trace, "context", "No ORM call or manager attribute at the cursor")
 		return nil
 	end
 
 	local model_name = ts_context.attribute_model(bufnr, attribute.chain, attribute.scope, ModelData.get_instance())
 	if not model_name or not M.is_known_model(model_name) then
+		emit(trace, "attribute", "Manager attribute receiver unresolved")
 		return nil
 	end
 
+	emit(trace, "attribute", "Manager attribute on " .. model_name)
 	return {
 		kind = "attribute",
 		model_name = model_name,
