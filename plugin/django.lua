@@ -81,6 +81,10 @@ vim.api.nvim_create_user_command("DjangoDoctor", function()
 	require("django.health").open_report()
 end, { desc = "Diagnose the django.nvim environment" })
 
+vim.api.nvim_create_user_command("DjangoStatus", function()
+	require("django.status").open()
+end, { desc = "Show the current Django cache status" })
+
 for _, command in ipairs(require("django.manage").commands) do
 	vim.api.nvim_create_user_command(command.name, function(opts)
 		local args = vim.deepcopy(command.args)

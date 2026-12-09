@@ -177,6 +177,7 @@ end
 function M.probe(on_done)
 	local items = M.inspect()
 	local lsp = require("django.lsp")
+	local root = utils.get_project_root()
 	local slots = {}
 	local remaining = 0
 
@@ -214,9 +215,7 @@ function M.probe(on_done)
 	end
 
 	schedule(1, utils.get_python_argv("import django; print(django.get_version())"), function(result)
-		return M.__probe_item("django", result, function(version)
-			return "Django " .. version
-		end, "install django in the resolved environment")
+		return M.__django_probe_item(result, root)
 	end)
 
 	schedule_stub(2, "django_types", "django-types", "django-types", "uv add --dev django-types")
@@ -443,6 +442,25 @@ function M.__probe_item(name, result, on_success, hint)
 
 	local version = M.__first_line(result.stdout) or "installed"
 	return { name = name, status = "ok", message = on_success(version) }
+end
+
+--- Convert the Django version probe into a health item and remember the version
+--- @param result table|nil
+--- @param root string|nil
+--- @return DjangoHealthItem
+function M.__django_probe_item(result, root)
+	local item = M.__probe_item("django", result, function(version)
+		return "Django " .. version
+	end, "install django in the resolved environment")
+
+	if item.status == "ok" and result then
+		local version = M.__first_line(result.stdout)
+		if version then
+			require("django.status").note_django_version(version, root)
+		end
+	end
+
+	return item
 end
 
 --- Describe whether an LSP preset is enabled
@@ -824,14 +842,15 @@ end
 
 --- Open lines in a scratch buffer
 --- @param lines string[]
+--- @param desc string|nil Keymap description for `q`
 --- @return number bufnr
-function M.__open_scratch(lines)
+function M.__open_scratch(lines, desc)
 	local buf = vim.api.nvim_create_buf(false, true)
 	vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
 	vim.bo[buf].filetype = "markdown"
 	vim.bo[buf].bufhidden = "wipe"
 	vim.bo[buf].modifiable = false
-	vim.keymap.set("n", "q", "<cmd>close<cr>", { buffer = buf, desc = "Close Django doctor" })
+	vim.keymap.set("n", "q", "<cmd>close<cr>", { buffer = buf, desc = desc or "Close Django doctor" })
 
 	vim.cmd("botright split")
 	vim.api.nvim_win_set_buf(0, buf)

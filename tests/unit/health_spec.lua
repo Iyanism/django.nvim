@@ -242,6 +242,28 @@ helpers.describe("health", function()
 		helpers.eq("warn", missing_item.status)
 	end)
 
+	helpers.it("__django_probe_item records the probed version", function()
+		config.setup({})
+		local status = require("django.status")
+		status.reset()
+		local temp = vim.fn.tempname()
+		vim.fn.mkdir(temp, "p")
+		vim.fn.writefile({ "# manage" }, temp .. "/manage.py")
+
+		local item = health.__django_probe_item({ code = 0, stdout = "5.2.8\n", stderr = "" }, temp)
+		local version = status.state(temp).django_version
+		local failed = health.__django_probe_item({ code = 1, stdout = "", stderr = "boom" }, temp)
+		local kept = status.state(temp).django_version
+
+		vim.fn.delete(temp, "rf")
+		status.reset()
+
+		helpers.eq("ok", item.status)
+		helpers.eq("5.2.8", version)
+		helpers.eq("error", failed.status)
+		helpers.eq("5.2.8", kept)
+	end)
+
 	helpers.it("reports optional stub packages", function()
 		local installed = health.__stub_probe_item("django_stubs", "django-stubs", "uv add --dev django-stubs", {
 			code = 0,

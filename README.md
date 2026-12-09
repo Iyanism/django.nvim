@@ -381,6 +381,12 @@ cache built yet) and `—` (outside a Django project). An index becomes `stale`
 when a watched source file is newer than its cache, or when the cache is older
 than `status.stale_after`.
 
+`:DjangoStatus` opens the same information as a scratch report: the state line,
+environment rows (root, interpreter, settings, last-known Django version),
+per-index counts and ages with stale/error annotations, and readiness rows.
+It reuses `:DjangoDoctor`'s synchronous checks, so the two views never disagree.
+Run `:DjangoDoctor` to refresh the version and tool probes.
+
 The report covers:
 
 - project root, interpreter, executable and settings module
@@ -563,6 +569,7 @@ require("django").setup({
 | `:DjangoShellClose` | Close the Django shell |
 | `:DjangoDiagnostics` | Check the ORM paths in the current buffer |
 | `:DjangoDoctor` | Probe the environment and open a report |
+| `:DjangoStatus` | Open the cache status report |
 | `:DjangoMigrate` | Run `manage.py migrate` |
 | `:DjangoMakeMigrations [args]` | Run `manage.py makemigrations` |
 | `:DjangoCheck` | Run `manage.py check` |

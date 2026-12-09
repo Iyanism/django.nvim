@@ -201,6 +201,54 @@ helpers.describe("status", function()
 		helpers.eq(nil, missing)
 	end)
 
+	helpers.it("builds the :DjangoStatus report from health items and tracker rows", function()
+		config.setup({})
+		status.reset()
+		local root = make_root()
+		vim.fn.writefile({ '{"models":{"Post":{},"User":{}}}' }, cache.path("completions_v2", root))
+
+		status.note_django_version("5.2.8", root)
+		status.note_result("completions_v2", root, false, "settings exploded")
+		local snapshot = status.state(root)
+		local items = {
+			{ name = "project_root", status = "ok", message = "/tmp/project", hint = "should be hidden" },
+			{ name = "interpreter", status = "ok", message = "uv run python (uv)" },
+			{ name = "python_executable", status = "ok", message = "/tmp/python" },
+			{ name = "settings_module", status = "ok", message = "project.settings" },
+			{ name = "diagnostics_policy", status = "ok", message = "static checks enabled" },
+			{ name = "python_lsp", status = "warn", message = "no LSP client attached", hint = "install pyright" },
+			{ name = "treesitter_python", status = "ok", message = "python parser available" },
+			{ name = "cache:completions_v2", status = "ok", message = "/cache/completions.json" },
+			{ name = "cache:DjangoViews", status = "warn", message = "not cached", hint = "run :DjangoRefreshAll" },
+			{ name = "templates", status = "ok", message = "2 template(s)" },
+			{ name = "urls", status = "ok", message = "3 URL name(s)" },
+			{ name = "annotations_views", status = "ok", message = "view hints enabled" },
+			{ name = "completion_ready", status = "ok", message = "ready" },
+		}
+
+		local lines = status.report_lines(items, snapshot)
+		local text = table.concat(lines, "\n")
+
+		cleanup(root)
+
+		helpers.eq("# django.nvim status", lines[1])
+		helpers.contains(text, "`dj: error`")
+		helpers.contains(text, "**django**: Django 5.2.8 (last probe)")
+		helpers.contains(text, "**cache:completions_v2**: 2 models")
+		helpers.contains(text, "last refresh failed: settings exploded")
+		helpers.contains(text, "**cache:DjangoViews**: not cached")
+		helpers.contains(text, "hint: install pyright")
+		helpers.ok(not text:find("should be hidden", 1, true), "ok items must not render hints")
+	end)
+
+	helpers.it("falls back to a dash before the first doctor probe", function()
+		local item = status.__django_item({})
+
+		helpers.eq("info", item.status)
+		helpers.contains(item.message, "— (run :DjangoDoctor)")
+		helpers.eq("function", type(status.open))
+	end)
+
 	config.setup({})
 	status.reset()
 end)

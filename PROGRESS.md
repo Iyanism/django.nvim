@@ -3,8 +3,17 @@
 ## Active In-Flight
 - Phase 1 — Visibility & Feedback (F1 statusline/state, F5 first-index notify,
   F3 `:DjangoStatus`, F2 completion provenance, F4 `:DjangoWhy`).
-- F1 and F5 are complete and committed. Next: F3 `:DjangoStatus`.
+- F1, F5 and F3 are complete and committed. Next: F2 completion provenance.
 - One commit per feature, Lua + pytest gates after each commit.
+
+### Phase 1 — F3 `:DjangoStatus` report delivered
+- `:DjangoStatus` opens a scratch report with the state line, environment rows,
+  per-index counts/ages (stale/error annotations) and readiness rows.
+- Rows are built from `health.inspect()`, so they agree with `:DjangoDoctor` by
+  construction; the tracker only decorates them.
+- `health.probe()` now records the probed Django version for the report; before
+  the first probe the row renders `— (run :DjangoDoctor)`.
+- Gates after the commit: Lua 373 passed, pytest 13 passed.
 
 ### Phase 1 — F5 first-index notification delivered
 - `lua/django/notify.lua`: listens for `DjangoDataRefreshed`, announces the

@@ -12,6 +12,29 @@ local cache = require("django.fetcher.cache")
 --- Indexes tracked by the status module
 M.INDEX_NAMES = { "DjangoViews", "DjangoModels", "completions_v2", "DjangoTemplates", "DjangoUrls" }
 
+--- Health items shown in the environment section of `:DjangoStatus`
+local ENVIRONMENT_ITEMS = {
+	"project_root",
+	"interpreter",
+	"python_executable",
+	"settings_module",
+	"diagnostics_policy",
+	"python_lsp",
+	"treesitter_python",
+}
+
+--- Health items shown in the readiness section of `:DjangoStatus`
+local READINESS_ITEMS = { "templates", "urls", "annotations_views", "completion_ready" }
+
+--- Entry labels used when summarizing a cached index
+local COUNT_LABELS = {
+	DjangoViews = "views",
+	DjangoModels = "models",
+	completions_v2 = "models",
+	DjangoTemplates = "templates",
+	DjangoUrls = "URLs",
+}
+
 --- Config path of the source patterns used by each index
 local PATTERN_KEYS = {
 	DjangoViews = { "views", "auto_refresh", "file_watch_patterns" },
@@ -63,6 +86,7 @@ function M.state(root)
 			age = nil,
 			last_error = nil,
 			root = nil,
+			django_version = nil,
 			indexes = {},
 		}
 	end
@@ -92,6 +116,135 @@ function M.__line(snapshot, detail)
 		label = string.format("%s (%s)", label, M.__format_age(snapshot.age))
 	end
 	return "dj: " .. label
+end
+
+--- Open the compact status report (`:DjangoStatus`)
+function M.open()
+	local health = require("django.health")
+	health.__open_scratch(M.report_lines(health.inspect(), M.state()), "Close Django status")
+end
+
+--- Render the compact status report used by `:DjangoStatus`
+--- @param items DjangoHealthItem[]
+--- @param snapshot table|nil
+--- @return string[]
+function M.report_lines(items, snapshot)
+	items = items or {}
+	snapshot = snapshot or M.state()
+
+	local by_name = {}
+	for _, item in ipairs(items) do
+		by_name[item.name] = item
+	end
+
+	local lines = { "# django.nvim status", "", "`" .. M.__line(snapshot, false) .. "`", "" }
+
+	lines[#lines + 1] = "## Environment"
+	for _, name in ipairs(ENVIRONMENT_ITEMS) do
+		M.__add_item(lines, by_name[name])
+		if name == "settings_module" then
+			M.__add_item(lines, M.__django_item(snapshot))
+		end
+	end
+
+	if snapshot.root and next(snapshot.indexes) then
+		lines[#lines + 1] = ""
+		lines[#lines + 1] = "## Indexes"
+		for _, name in ipairs(M.INDEX_NAMES) do
+			local row = M.__index_row(name, snapshot.indexes[name], by_name["cache:" .. name], snapshot.root)
+			M.__add_item(lines, row)
+		end
+	end
+
+	lines[#lines + 1] = ""
+	lines[#lines + 1] = "## Readiness"
+	for _, name in ipairs(READINESS_ITEMS) do
+		M.__add_item(lines, by_name[name])
+	end
+
+	return lines
+end
+
+--- Append a rendered health item, keeping Doctor's status semantics
+--- @param lines string[]
+--- @param item DjangoHealthItem|nil
+function M.__add_item(lines, item)
+	if not item then
+		return
+	end
+
+	local icons = require("django.health").STATUS_ICONS
+	lines[#lines + 1] = string.format(
+		"- %s **%s**: %s",
+		icons[item.status] or "?",
+		item.name,
+		item.message
+	)
+
+	if item.hint and item.status ~= "ok" then
+		lines[#lines + 1] = "  - hint: " .. item.hint
+	end
+end
+
+--- Build the Django version row from the last doctor probe
+--- @param snapshot table
+--- @return DjangoHealthItem
+function M.__django_item(snapshot)
+	if snapshot.django_version then
+		return {
+			name = "django",
+			status = "ok",
+			message = "Django " .. snapshot.django_version .. " (last probe)",
+		}
+	end
+
+	return {
+		name = "django",
+		status = "info",
+		message = "— (run :DjangoDoctor)",
+	}
+end
+
+--- Combine a Doctor cache item with live tracker state
+--- @param name string
+--- @param index table|nil
+--- @param item DjangoHealthItem|nil
+--- @param root string
+--- @return DjangoHealthItem
+function M.__index_row(name, index, item, root)
+	index = index or {}
+	local message
+
+	if not item or item.status == "warn" then
+		message = item and item.message or "not cached"
+	else
+		local parts = {}
+		local count = M.count(name, root)
+		if count then
+			parts[#parts + 1] = string.format("%d %s", count, COUNT_LABELS[name] or "entries")
+		end
+		if index.age ~= nil then
+			parts[#parts + 1] = M.__format_age(index.age) .. " old"
+		end
+		message = #parts > 0 and table.concat(parts, " · ") or (item and item.message or "cached")
+	end
+
+	if index.fetching then
+		message = message .. " · refreshing…"
+	end
+	if index.stale then
+		message = message .. " · stale"
+	end
+	if index.error then
+		message = message .. " · last refresh failed: " .. index.error
+	end
+
+	return {
+		name = "cache:" .. name,
+		status = item and item.status or "info",
+		message = message,
+		hint = item and item.status ~= "ok" and item.hint or nil,
+	}
 end
 
 --- Note that a cache refresh started
@@ -241,6 +394,8 @@ function M.__compute(project, root, now, watermarks)
 		local stale = exists
 			and fetched_at ~= nil
 			and ((watermark ~= nil and fetched_at < watermark) or (age ~= nil and age > stale_after))
+		local error_active = info.last_error ~= nil
+			and (fetched_at == nil or info.last_error.at >= fetched_at)
 
 		if exists then
 			any_exists = true
@@ -277,6 +432,7 @@ function M.__compute(project, root, now, watermarks)
 			stale = stale,
 			fetching = info.fetching == true,
 			last_error = info.last_error,
+			error = error_active and info.last_error.message or nil,
 		}
 	end
 
@@ -298,6 +454,7 @@ function M.__compute(project, root, now, watermarks)
 		age = newest_age,
 		last_error = last_error,
 		root = root,
+		django_version = project.django_version,
 		indexes = indexes,
 	}
 end
