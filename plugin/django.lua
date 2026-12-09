@@ -53,7 +53,10 @@ end, { nargs = "?", desc = "Open the Django template under the cursor or by name
 vim.api.nvim_create_user_command("DjangoUrl", function(opts)
 	local result = require("django.urls.navigate").goto_url({ name = opts.args })
 	if result == false then
-		vim.notify("No URL name under the cursor", vim.log.levels.WARN)
+		vim.notify(
+			"No URL name at the cursor (try a reverse()/redirect() string, a {% url %} tag, a path() in urls.py, or a view definition)",
+			vim.log.levels.WARN
+		)
 	end
 end, { nargs = "?", desc = "Open the view for the Django URL under the cursor or by name" })
 
@@ -187,7 +190,13 @@ vim.keymap.set("n", "<Plug>(django-goto-template)", function()
 end, { desc = "Django: go to template" })
 
 vim.keymap.set("n", "<Plug>(django-goto-url)", function()
-	require("django.urls.navigate").goto_url()
+	local result = require("django.urls.navigate").goto_url()
+	if result == false then
+		vim.notify(
+			"No URL name at the cursor (try a reverse()/redirect() string, a {% url %} tag, a path() in urls.py, or a view definition)",
+			vim.log.levels.WARN
+		)
+	end
 end, { desc = "Django: go to URL view" })
 
 for _, map in ipairs(keymaps) do

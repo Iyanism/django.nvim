@@ -124,6 +124,15 @@ local function temp_file()
 	return path
 end
 
+--- Create a real file with the given lines
+--- @param lines string[]
+--- @return string
+local function temp_lines_file(lines)
+	local path = vim.fn.tempname() .. ".py"
+	vim.fn.writefile(lines, path)
+	return path
+end
+
 --- Leave the buffer that a jump opened
 --- @param bufnr number
 local function leave(bufnr)
@@ -348,6 +357,115 @@ helpers.describe("url_navigate", function()
 		UrlData.clear()
 
 		helpers.eq(false, result.found)
+	end)
+
+	helpers.it("resolves a path() declaration inside urls.py", function()
+		local urlconf = temp_lines_file({
+			"from django.urls import path",
+			"urlpatterns = [",
+			'    path("blog/<slug:slug>/", views.post_detail, name="post_detail"),',
+			"]",
+		})
+		use_data({ urlconf = urlconf })
+
+		vim.cmd("edit " .. vim.fn.fnameescape(urlconf))
+		vim.bo.filetype = "python"
+		local bufnr = vim.api.nvim_get_current_buf()
+		local detected = navigate.resolve_at(bufnr, 2, 40)
+
+		leave(bufnr)
+		UrlData.clear()
+		vim.fn.delete(urlconf)
+
+		helpers.ok(detected ~= nil, "expected a detection")
+		helpers.eq("declaration", detected.result.via)
+		helpers.eq(true, detected.result.found)
+		helpers.eq("blog:post_detail", detected.result.name)
+	end)
+
+	helpers.it("jumps from a path() declaration to the view", function()
+		local view_path = temp_file()
+		local urlconf = temp_lines_file({
+			"from django.urls import path",
+			"urlpatterns = [",
+			'    path("blog/<slug:slug>/", views.post_detail, name="post_detail"),',
+			"]",
+		})
+		use_data({ view = view_path, urlconf = urlconf })
+
+		vim.cmd("edit " .. vim.fn.fnameescape(urlconf))
+		vim.bo.filetype = "python"
+		vim.api.nvim_win_set_cursor(0, { 3, 10 })
+
+		local result = navigate.goto_url()
+		local jumped_to = vim.api.nvim_buf_get_name(0)
+		local cursor_line = vim.api.nvim_win_get_cursor(0)[1]
+
+		leave(vim.api.nvim_get_current_buf())
+		UrlData.clear()
+		vim.fn.delete(view_path)
+		vim.fn.delete(urlconf)
+
+		helpers.ok(result ~= nil and result.found, "expected a resolution")
+		helpers.eq(vim.fn.resolve(view_path), vim.fn.resolve(jumped_to))
+		helpers.eq(5, cursor_line)
+	end)
+
+	helpers.it("resolves the declaration from a view definition", function()
+		local view_path = temp_lines_file({
+			"from django.shortcuts import render",
+			"",
+			"",
+			"",
+			"def post_detail(request, slug):",
+			"    return render(request, 'blog/post_detail.html')",
+			"",
+			"def post_list(request):",
+			"    return render(request, 'blog/post_list.html')",
+		})
+		local urlconf = temp_file()
+		use_data({ view = view_path, urlconf = urlconf })
+
+		vim.cmd("edit " .. vim.fn.fnameescape(view_path))
+		vim.bo.filetype = "python"
+		local bufnr = vim.api.nvim_get_current_buf()
+		local detected = navigate.resolve_at(bufnr, 5, 4)
+		local target = detected and navigate.target(detected.result)
+
+		leave(bufnr)
+		UrlData.clear()
+		vim.fn.delete(view_path)
+		vim.fn.delete(urlconf)
+
+		helpers.ok(detected ~= nil, "expected a detection")
+		helpers.eq("view", detected.result.via)
+		helpers.eq(true, detected.result.found)
+		helpers.eq("blog:post_detail", detected.result.name)
+		helpers.eq("pattern", target.target)
+		helpers.eq(vim.fn.resolve(urlconf), vim.fn.resolve(target.file))
+		helpers.eq(3, target.line)
+	end)
+
+	helpers.it("reports unnamed declarations outside the index as no context", function()
+		local urlconf = temp_lines_file({
+			"from django.urls import path",
+			"urlpatterns = [",
+			'    path("blog/", views.post_list),',
+			'    path("nowhere/", views.mystery),',
+			"]",
+		})
+		use_data({ urlconf = urlconf })
+
+		vim.cmd("edit " .. vim.fn.fnameescape(urlconf))
+		vim.bo.filetype = "python"
+		local bufnr = vim.api.nvim_get_current_buf()
+		local detected = navigate.resolve_at(bufnr, 3, 10)
+
+		leave(bufnr)
+		UrlData.clear()
+		vim.fn.delete(urlconf)
+
+		helpers.eq(nil, detected)
 	end)
 
 	helpers.it("fetches once on a cold cache and then jumps", function()

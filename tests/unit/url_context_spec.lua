@@ -2,6 +2,17 @@ local helpers = require("helpers")
 local utils = require("django.utils")
 local context = require("django.urls.context")
 
+--- Create a buffer with the given lines
+--- @param lines string[]
+--- @param filetype string|nil
+--- @return number
+local function buffer(lines, filetype)
+	local bufnr = vim.api.nvim_create_buf(false, true)
+	vim.api.nvim_buf_set_lines(bufnr, 0, -1, false, lines)
+	vim.bo[bufnr].filetype = filetype or "python"
+	return bufnr
+end
+
 --- Detect a URL name in a single line buffer
 --- @param code string
 --- @param col number|nil Cursor column (defaults to the end of the line)
@@ -91,6 +102,83 @@ helpers.describe("url_context", function()
 
 	helpers.it("only scans known filetypes", function()
 		helpers.eq(nil, detect('{% url "blog:po', nil, "text"))
+	end)
+
+	helpers.it("finds a path() declaration with its name", function()
+		local bufnr = buffer({
+			"urlpatterns = [",
+			'    path("blog/<slug:slug>/", views.post_detail, name="post_detail"),',
+			"]",
+		})
+
+		local detected = context.declaration_at(bufnr, 1, 20)
+
+		vim.api.nvim_buf_delete(bufnr, { force = true })
+
+		helpers.ok(detected ~= nil, "expected a declaration")
+		helpers.eq("post_detail", detected.name)
+		helpers.eq(2, detected.line)
+		helpers.eq(2, detected.end_line)
+	end)
+
+	helpers.it("finds a declaration from the name= line of a multi-line call", function()
+		local bufnr = buffer({
+			"urlpatterns = [",
+			"    path(",
+			'        "blog/<slug:slug>/",',
+			"        views.post_detail,",
+			'        name="post_detail",',
+			"    ),",
+			"]",
+		})
+
+		local detected = context.declaration_at(bufnr, 4, 12)
+
+		vim.api.nvim_buf_delete(bufnr, { force = true })
+
+		helpers.ok(detected ~= nil, "expected a declaration")
+		helpers.eq("post_detail", detected.name)
+		helpers.eq(2, detected.line)
+		helpers.eq(6, detected.end_line)
+	end)
+
+	helpers.it("reports unnamed declarations without a name", function()
+		local bufnr = buffer({
+			"urlpatterns = [",
+			'    path("", views.post_list),',
+			'    path("blog/", include("blog.urls")),',
+			"]",
+		})
+
+		local detected = context.declaration_at(bufnr, 2, 10)
+
+		vim.api.nvim_buf_delete(bufnr, { force = true })
+
+		helpers.ok(detected ~= nil, "expected a declaration")
+		helpers.eq(nil, detected.name)
+		helpers.eq(3, detected.line)
+	end)
+
+	helpers.it("ignores positions outside any declaration", function()
+		local bufnr = buffer({
+			"urlpatterns = [",
+			'    path("blog/", include("blog.urls")),',
+			"]",
+			"print('done')",
+		})
+
+		helpers.eq(nil, context.declaration_at(bufnr, 3, 4))
+		helpers.eq(nil, context.declaration_at(bufnr, 0, 2))
+
+		vim.api.nvim_buf_delete(bufnr, { force = true })
+	end)
+
+	helpers.it("only scans Python buffers for declarations", function()
+		local bufnr = buffer({ 'path("blog/", views.list, name="post_list")' }, "html")
+
+		helpers.eq(nil, context.declaration_at(bufnr, 0, 10))
+
+		vim.api.nvim_buf_delete(bufnr, { force = true })
 	end)
 end)
 

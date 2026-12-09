@@ -6,7 +6,18 @@
   (3) `:DjangoUrl` navigation from `urls.py` `path()` declarations (and back
   from view definitions), (4) configurable `<leader>D` keymaps + manage maps.
 - One commit per item, Lua + pytest gates after each commit.
-- Items 1–2 committed. Item 3 next: `:DjangoUrl` from `urls.py` declarations.
+- Items 1–3 committed. Item 4 next: configurable `<leader>D` keymaps + manage maps.
+
+### Post-Phase-1 — item 3 delivered (`:DjangoUrl` from declarations and views)
+- `urls/context.lua`: `declaration_at()` finds the enclosing
+  `path()`/`re_path()` call (string-aware paren scan, `name=` extraction).
+- `urls/navigate.lua`: `resolve_at` falls back literal → declaration → view
+  definition; declaration matches by short name + urlconf file (line fallback
+  for unnamed routes); view definitions jump back to the declaration.
+  Cold-cache refresh re-resolves at the captured cursor position.
+- `<Plug>`/command handlers now warn with guidance instead of silently doing
+  nothing when no context matches.
+- Gates after the commit: Lua 399 passed, pytest 13 passed.
 
 ### Post-Phase-1 — item 2 delivered (hide third-party routes in `:DjangoViews`)
 - `get_views.py` stamps `in_project` per endpoint; new

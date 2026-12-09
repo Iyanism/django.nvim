@@ -295,6 +295,10 @@ Jump from a URL name to the code that serves it.
 - `gd` in Django template buffers falls back to URL navigation when the cursor is not
   on a template literal.
 - `:DjangoUrl` opens the view under the cursor.
+- Inside a `urls.py`, `:DjangoUrl` (or `<leader>Du`) on a `path()`/`re_path()`
+  declaration jumps to the view it wires; on a view definition in `views.py` it
+  jumps back to the declaration. It also warns instead of doing nothing when the
+  cursor is not on any of those.
 - `:DjangoUrl blog:post_detail` opens a named URL from anywhere.
 - By default the target is the view; `urls.goto_target = "pattern"` jumps to the
   `path()` declaration in the urlconf instead, falling back to the view for router
