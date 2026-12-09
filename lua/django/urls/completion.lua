@@ -78,7 +78,7 @@ function M.__item(url, opts)
 		label = name,
 		filterText = name,
 		insertText = name,
-		detail = "url · " .. namespace,
+		detail = completion_builder.provenance("url", "url · " .. namespace),
 		documentation = { kind = "markdown", value = M.__documentation(url) },
 		kind_name = completion_builder.KIND_NAME,
 		kind_icon = completion_builder.KIND_ICON,

@@ -27,6 +27,19 @@ M.default = {
 		auto_refresh = {
 			file_watch_patterns = { "**/models.py", "**/models/*.py" },
 		},
+		provenance = {
+			enabled = true, -- prefix completion details with their source
+			label = "django", -- provenance label preceding the category
+			icons = {
+				field = "ƒ",
+				relation = "→",
+				lookup = "≈",
+				manager = "⚙",
+				meta = "◇",
+				template = "󰈙",
+				url = "󰌷",
+			},
+		},
 	},
 	templates = {
 		enabled = true, -- complete template paths in Python and Django templates

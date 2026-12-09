@@ -3,8 +3,18 @@
 ## Active In-Flight
 - Phase 1 — Visibility & Feedback (F1 statusline/state, F5 first-index notify,
   F3 `:DjangoStatus`, F2 completion provenance, F4 `:DjangoWhy`).
-- F1, F5 and F3 are complete and committed. Next: F2 completion provenance.
+- F1, F5, F3 and F2 are complete and committed. Next: F4 `:DjangoWhy`.
 - One commit per feature, Lua + pytest gates after each commit.
+
+### Phase 1 — F2 completion provenance delivered
+- Every completion `detail` now starts with its provenance, e.g.
+  `ƒ django · CharField` (field), `→` (relation), `≈` (lookup), `⚙` (manager),
+  `◇` (meta), plus `template` and `url` categories.
+- `completions.provenance = { enabled = true, label = "django", icons = {...} }`;
+  disabling restores the plain detail strings.
+- Blink has no menu label, so the source is folded into `detail`; `kind_hl`
+  stays `BlinkCmpKindDjango`.
+- Gates after the commit: Lua 375 passed, pytest 13 passed.
 
 ### Phase 1 — F3 `:DjangoStatus` report delivered
 - `:DjangoStatus` opens a scratch report with the state line, environment rows,

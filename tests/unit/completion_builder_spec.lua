@@ -1,6 +1,7 @@
 local helpers = require("helpers")
 local ModelData = require("django.completions.core.model_data")
 local builder = require("django.completions.core.completion_builder")
+local config = require("django.config")
 
 --- Runtime schema fixture mirroring scripts/get_completion_data.py output
 --- @return table
@@ -234,12 +235,12 @@ helpers.describe("completion_builder", function()
 		helpers.ok(not set["values__icontains"], "methods are not paths")
 
 		local drafts = find(items, "drafts")
-		helpers.eq("Manager method", drafts.detail)
+		helpers.contains(drafts.detail, "Manager method")
 		helpers.contains(drafts.documentation.value, "Post.objects.drafts()")
 		helpers.contains(drafts.documentation.value, "Return the drafts.")
 
 		local filter = find(items, "filter")
-		helpers.eq("QuerySet method", filter.detail)
+		helpers.contains(filter.detail, "QuerySet method")
 		helpers.contains(filter.documentation.value, "Post.objects.filter(*args, **kwargs)")
 	end)
 
@@ -315,6 +316,37 @@ helpers.describe("completion_builder", function()
 
 		local field_items = builder.build_meta({ kind = "meta_field", model_name = "Post", option = "ordering", prefix = "" })
 		helpers.ok(labels(field_items)["title"])
+	end)
+
+	helpers.it("labels every completion category with its provenance", function()
+		config.setup({})
+
+		local fields = builder.build("Post", "values", "", "string")
+		helpers.eq("ƒ django · CharField", find(fields, "title").detail)
+		helpers.eq("→ django · ForeignKey → User", find(fields, "author").detail)
+
+		local lookups = builder.build("Post", "filter", "tit", "keyword")
+		helpers.eq("≈ django · CharField", find(lookups, "title__icontains").detail)
+
+		local methods = builder.build_attribute("Post", { "Post", "objects" })
+		helpers.eq("⚙ django · QuerySet method", find(methods, "filter").detail)
+
+		local meta = builder.build_meta_options("Post", "")
+		helpers.eq("◇ django · Meta option (list[str])", find(meta, "ordering").detail)
+
+		helpers.eq("ƒ django · AutoField (pk alias)", find(builder.build("Post", "filter", "", "keyword"), "pk").detail)
+	end)
+
+	helpers.it("can disable or restyle the provenance prefix", function()
+		config.setup({ completions = { provenance = { enabled = false } } })
+		local plain = find(builder.build("Post", "values", "", "string"), "title")
+		helpers.eq("CharField", plain.detail)
+
+		config.setup({ completions = { provenance = { label = "ORM", icons = { field = "" } } } })
+		local restyled = find(builder.build("Post", "values", "", "string"), "title")
+		helpers.eq("ORM · CharField", restyled.detail)
+
+		config.setup({})
 	end)
 
 	ModelData.clear()

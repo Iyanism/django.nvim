@@ -219,6 +219,12 @@ works too.
   `create`/`update` accept fields only, `select_related` accepts FK/O2O relations,
   `prefetch_related` accepts every relation, and string-style methods such as
   `order_by("...")`, `values("...")` and `only("...")` complete paths without lookups.
+- **Provenance**: every item's detail names its source and category, for example
+  `ƒ django · CharField`, `→ django · ForeignKey → User`, `≈ django · CharField`,
+  `⚙ django · Manager method`, `◇ django · Meta option (list[str])`,
+  `󰈙 django · template · project` and `󰌷 django · url · blog`. Icons and the
+  label are configurable, and `completions.provenance.enabled = false` restores
+  the plain details.
 
 Supported methods include `filter`, `exclude`, `get`, `get_or_create`,
 `update_or_create`, `create`, `update`, `bulk_create`, `values`, `values_list`,
@@ -481,6 +487,19 @@ require("django").setup({
   completions = {
     auto_refresh = {
       file_watch_patterns = { "**/models.py", "**/models/*.py" },
+    },
+    provenance = {
+      enabled = true,       -- prefix completion details with their source
+      label = "django",     -- provenance label before the category
+      icons = {
+        field = "ƒ",
+        relation = "→",
+        lookup = "≈",
+        manager = "⚙",
+        meta = "◇",
+        template = "󰈙",
+        url = "󰌷",
+      },
     },
   },
 

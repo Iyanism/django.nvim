@@ -1,5 +1,6 @@
 local ModelData = require("django.completions.core.model_data")
 local path = require("django.completions.core.path")
+local config = require("django.config")
 
 local M = {}
 
@@ -11,6 +12,41 @@ local M = {}
 M.KIND_NAME = "Django"
 M.KIND_ICON = ""
 M.KIND_HL = "BlinkCmpKindDjango" -- Highlight group (set in init.lua with Django green #44b78b)
+
+--- Default provenance icons per completion category
+M.PROVENANCE_ICONS = {
+	field = "ƒ",
+	relation = "→",
+	lookup = "≈",
+	manager = "⚙",
+	meta = "◇",
+	template = "󰈙",
+	url = "󰌷",
+}
+
+--- Prefix a completion detail with its provenance
+--- Blink has no separate menu label, so the source is folded into `detail`.
+--- @param category string
+--- @param detail string
+--- @return string
+function M.provenance(category, detail)
+	local options = (config.current.completions or {}).provenance or {}
+	if options.enabled == false then
+		return detail
+	end
+
+	local icon = options.icons and options.icons[category]
+	if icon == nil then
+		icon = M.PROVENANCE_ICONS[category]
+	end
+
+	local label = options.label or "django"
+	if icon and icon ~= "" then
+		return string.format("%s %s · %s", icon, label, detail)
+	end
+
+	return string.format("%s · %s", label, detail)
+end
 
 -- =============================================================================
 -- Relation type groups for different QuerySet methods
@@ -239,12 +275,13 @@ local function make_field_item(name, field, label_prefix, model_name, model_data
 	if field.related_model then
 		detail = field.type .. " → " .. field.related_model
 	end
+	local category = field.related_model and "relation" or "field"
 	return {
 		label = label_prefix .. name,
 		kind_name = M.KIND_NAME,
 		kind_icon = M.KIND_ICON,
 		kind_hl = M.KIND_HL,
-		detail = detail,
+		detail = M.provenance(category, detail),
 		documentation = build_documentation(field, model_name, model_data),
 	}
 end
@@ -263,7 +300,7 @@ local function make_lookup_item(name, field, lookup, label_prefix, model_name, m
 		kind_name = M.KIND_NAME,
 		kind_icon = M.KIND_ICON,
 		kind_hl = M.KIND_HL,
-		detail = field.type,
+		detail = M.provenance("lookup", field.type),
 		documentation = build_lookup_documentation(name, field, model_name, lookup, model_data),
 	}
 end
@@ -371,7 +408,7 @@ function M.__build_lookup_items(resolved, config, style, model_data)
 			kind_name = M.KIND_NAME,
 			kind_icon = M.KIND_ICON,
 			kind_hl = M.KIND_HL,
-			detail = resolved.field.type,
+			detail = M.provenance("lookup", resolved.field.type),
 			documentation = build_lookup_documentation(
 				resolved.field_name,
 				resolved.field,
@@ -452,7 +489,7 @@ function M.__make_pk_item(model_name, pk_name, label_prefix, model_data)
 		kind_name = M.KIND_NAME,
 		kind_icon = M.KIND_ICON,
 		kind_hl = M.KIND_HL,
-		detail = pk_type .. " (pk alias)",
+		detail = M.provenance("field", pk_type .. " (pk alias)"),
 		documentation = {
 			kind = "markdown",
 			value = string.format(
@@ -517,7 +554,7 @@ function M.__make_method_item(receiver, name, meta, detail)
 		kind_name = M.KIND_NAME,
 		kind_icon = M.KIND_ICON,
 		kind_hl = M.KIND_HL,
-		detail = detail,
+		detail = M.provenance("manager", detail),
 		documentation = { kind = "markdown", value = table.concat(lines, "\n") },
 	}
 end
@@ -706,7 +743,7 @@ function M.build_meta_options(model_name, prefix)
 			kind_name = M.KIND_NAME,
 			kind_icon = M.KIND_ICON,
 			kind_hl = M.KIND_HL,
-			detail = "Meta option (" .. opt.detail .. ")",
+			detail = M.provenance("meta", "Meta option (" .. opt.detail .. ")"),
 			documentation = {
 				kind = "markdown",
 				value = string.format("```python\nclass %s:\n    class Meta:\n        %s: %s\n```\n\n%s", model_name, opt.name, opt.detail, opt.doc),
@@ -745,7 +782,7 @@ function M.build_meta_fields(model_name, option, prefix, has_descending)
 			kind_name = M.KIND_NAME,
 			kind_icon = M.KIND_ICON,
 			kind_hl = M.KIND_HL,
-			detail = "AutoField (pk)",
+			detail = M.provenance("meta", "AutoField (pk)"),
 			documentation = {
 				kind = "markdown",
 				value = string.format("```python\nclass %s:\n    %s: primary key\n```", model_name, model.pk),
@@ -772,7 +809,7 @@ function M.build_meta_fields(model_name, option, prefix, has_descending)
 			kind_name = M.KIND_NAME,
 			kind_icon = M.KIND_ICON,
 			kind_hl = M.KIND_HL,
-			detail = detail,
+			detail = M.provenance("meta", detail),
 			documentation = build_documentation(field, model_name, model_data),
 		})
 
@@ -782,7 +819,7 @@ function M.build_meta_fields(model_name, option, prefix, has_descending)
 				kind_name = M.KIND_NAME,
 				kind_icon = M.KIND_ICON,
 				kind_hl = M.KIND_HL,
-				detail = field.type .. " (descending)",
+				detail = M.provenance("meta", field.type .. " (descending)"),
 				documentation = build_documentation(field, model_name, model_data),
 			})
 		end

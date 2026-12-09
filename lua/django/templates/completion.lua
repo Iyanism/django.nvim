@@ -78,7 +78,7 @@ function M.__item(template, opts)
 		label = name,
 		filterText = name,
 		insertText = name,
-		detail = detail,
+		detail = completion_builder.provenance("template", detail),
 		documentation = { kind = "markdown", value = M.__documentation(template) },
 		kind_name = completion_builder.KIND_NAME,
 		kind_icon = completion_builder.KIND_ICON,
