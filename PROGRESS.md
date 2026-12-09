@@ -1,10 +1,21 @@
 # django.nvim — Project Progress & Handoff State
 
 ## Active In-Flight
-- Phase 1 — Visibility & Feedback (F1 statusline/state, F5 first-index notify,
-  F3 `:DjangoStatus`, F2 completion provenance, F4 `:DjangoWhy`).
-- F1–F5 are all complete and committed. Phase 1 is finished; no next target queued.
-- One commit per feature, Lua + pytest gates after each commit.
+- Post-Phase-1 fixes from user reports: (1) after-clear `:DjangoViews` race,
+  (2) hide third-party routes in the views picker by default,
+  (3) `:DjangoUrl` navigation from `urls.py` `path()` declarations (and back
+  from view definitions), (4) configurable `<leader>D` keymaps + manage maps.
+- One commit per item, Lua + pytest gates after each commit.
+
+### Post-Phase-1 — item 1 delivered (fetcher queue + picker cold path)
+- `fetcher/state.lua`: per-cache pending-callback queue + `reset()`.
+  `refresh_with_callback` queues instead of returning the empty cache while a
+  fetch is in flight; the owning fetch flushes queued callbacks with its result.
+- Picker cold path always opens after the fetch settles (warns when empty) and
+  skips the redundant `on_picker_open` fetch right after a fresh fetch.
+- `:DjangoClearAllCache` resets fetcher state and the Model/Template/Url data
+  singletons. New `tests/unit/fetcher_spec.lua` + `views_picker_spec.lua`.
+- Gates after the commit: Lua 387 passed, pytest 13 passed.
 
 ### Phase 1 — F4 `:DjangoWhy` delivered
 - `lua/django/why.lua`: `:DjangoWhy [method]` opens prerequisites, resolver

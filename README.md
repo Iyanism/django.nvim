@@ -456,6 +456,10 @@ completion, navigation and annotations.
 - After the first successful completion index build, the plugin announces the
   index sizes once per project (`notify.on_first_index`). Indexes that do not
   exist yet are omitted, and headless sessions stay quiet.
+- Concurrent refreshes of one index are coalesced: callers that arrive while a
+  fetch is running receive its result instead of an empty cache. Right after
+  `:DjangoClearAllCache`, `:DjangoViews` therefore waits for the in-flight
+  build (started by view hints or watchers) instead of doing nothing.
 - Individual refreshes: `:DjangoViewsRefresh`, `:DjangoModelsRefresh`,
   `:DjangoCompletionsRefresh`, `:DjangoTemplatesRefresh`, `:DjangoUrlsRefresh`.
 

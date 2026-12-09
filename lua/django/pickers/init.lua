@@ -66,7 +66,7 @@ function M.create_picker(config)
 	local get_transform = config.transform
 	local get_filter = config.filter
 
-	local function show_picker()
+	local function show_picker(skip_refresh)
 		local picker_instance = require("snacks").picker.pick({
 			prompt = prompt,
 			finder = function()
@@ -118,7 +118,7 @@ function M.create_picker(config)
 		end
 
 		local on_picker_open = type(get_on_picker_open) == "function" and get_on_picker_open() or get_on_picker_open
-		if on_picker_open then
+		if on_picker_open and not skip_refresh then
 			fetcher.refresh_with_callback(script_name, cache_name, { silent = true })
 		end
 	end
@@ -127,11 +127,16 @@ function M.create_picker(config)
 		-- Check if cache exists
 		local cached_data = fetcher.get_cached_data(cache_name)
 		if not cached_data or vim.tbl_isempty(cached_data) then
-			-- No cache, refresh first then show picker
+			-- No cache: refresh first, then show the picker even when the
+			-- result is empty so the user sees the state instead of nothing.
 			fetcher.refresh_with_callback(script_name, cache_name, nil, function(data)
-				if data and not vim.tbl_isempty(data) then
-					show_picker()
+				if not data or vim.tbl_isempty(data) then
+					vim.notify(
+						"No Django " .. cache_name .. " data found; run :DjangoStatus for details",
+						vim.log.levels.WARN
+					)
 				end
+				show_picker(true)
 			end)
 		else
 			-- Cache exists, show picker immediately

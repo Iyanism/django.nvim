@@ -22,6 +22,13 @@ end
 function M.refresh_with_callback(script_name, cache_name, opts, callback)
 	local async = require("django.async")
 	async.run(function()
+		-- A fetch is already running for this cache: queue the callback so it
+		-- receives the real result instead of the (possibly empty) cache.
+		if callback and state.is_fetching(cache_name) then
+			state.add_pending_callback(cache_name, callback)
+			return
+		end
+
 		local data = M.__fetch(script_name, cache_name, opts)
 		if callback then
 			callback(data)
@@ -102,10 +109,27 @@ function M.__fetch(script_name, cache_name, opts)
 				vim.log.levels.ERROR
 			)
 		end
-		return cache.read(cache_name, root)
+		local data = cache.read(cache_name, root)
+		M.__flush_pending_callbacks(cache_name, data)
+		return data
 	end
 
+	M.__flush_pending_callbacks(cache_name, result)
 	return result
+end
+
+--- Run callbacks queued while this fetch was in flight
+--- @param cache_name string
+--- @param data table|nil
+function M.__flush_pending_callbacks(cache_name, data)
+	for _, callback in ipairs(state.take_pending_callbacks(cache_name)) do
+		local ok, err = pcall(callback, data)
+		if not ok then
+			vim.schedule(function()
+				vim.notify("Django refresh callback failed: " .. tostring(err), vim.log.levels.ERROR)
+			end)
+		end
+	end
 end
 
 --- Execute script and store its result (async)
