@@ -3,8 +3,17 @@
 ## Active In-Flight
 - Phase 1 — Visibility & Feedback (F1 statusline/state, F5 first-index notify,
   F3 `:DjangoStatus`, F2 completion provenance, F4 `:DjangoWhy`).
-- F1 statusline/state is complete and committed. Next: F5 first-index notification.
+- F1 and F5 are complete and committed. Next: F3 `:DjangoStatus`.
 - One commit per feature, Lua + pytest gates after each commit.
+
+### Phase 1 — F5 first-index notification delivered
+- `lua/django/notify.lua`: listens for `DjangoDataRefreshed`, announces the
+  on-disk index sizes once per project root per session after the first
+  `completions_v2` build; absent indexes are omitted and headless sessions stay
+  quiet.
+- `notify = { on_first_index = true, level = vim.log.levels.INFO }`;
+  `:DjangoClearAllCache` resets the per-session state.
+- Gates after the commit: Lua 370 passed, pytest 13 passed.
 
 ### Phase 1 — F1 statusline & state delivered
 - `lua/django/status.lua`: root-keyed tracker (`ready`, `refreshing…`, `stale`,

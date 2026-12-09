@@ -79,6 +79,10 @@ M.default = {
 		stale_after = 300, -- seconds before an index is considered stale
 		detail = false, -- append the cache age to the statusline segment
 	},
+	notify = {
+		on_first_index = true, -- announce index sizes after the first build
+		level = vim.log.levels.INFO, -- notification level
+	},
 }
 
 M.current = vim.deepcopy(M.default)

@@ -432,6 +432,9 @@ completion, navigation and annotations.
   relevant files are saved.
 - `:DjangoRefreshAll` refreshes every cache.
 - `:DjangoClearAllCache` deletes the cache directory.
+- After the first successful completion index build, the plugin announces the
+  index sizes once per project (`notify.on_first_index`). Indexes that do not
+  exist yet are omitted, and headless sessions stay quiet.
 - Individual refreshes: `:DjangoViewsRefresh`, `:DjangoModelsRefresh`,
   `:DjangoCompletionsRefresh`, `:DjangoTemplatesRefresh`, `:DjangoUrlsRefresh`.
 
@@ -531,6 +534,11 @@ require("django").setup({
     enabled = true,     -- expose require("django.status").statusline()
     stale_after = 300,  -- seconds before an index is considered stale
     detail = false,     -- append the cache age, e.g. "dj: ready (5m)"
+  },
+
+  notify = {
+    on_first_index = true,        -- announce index sizes after the first build
+    level = vim.log.levels.INFO,  -- notification level
   },
 })
 ```
